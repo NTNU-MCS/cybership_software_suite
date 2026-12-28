@@ -20,7 +20,7 @@ import math
 import numpy as np
 import rclpy
 import tf2_geometry_msgs  # noqa: F401, lets tf2 transform PoseStamped
-from geometry_msgs.msg import Pose2D, PoseStamped, TwistStamped
+from geometry_msgs.msg import PoseStamped, TwistStamped
 from nav2_msgs.action import NavigateToPose
 from nav_msgs.msg import Odometry
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
@@ -34,6 +34,7 @@ from cybership_controller.controller_node import ControllerNode, ErrorMetrics
 from cybership_controller.position import PosePIDController, ThirdOrderReferenceFilter
 from cybership_controller.position_controller_parameters import position_controller
 from cybership_controller.utils import wrap_to_pi, yaw_from_quaternion
+from cybership_interfaces.msg import PoseError
 
 
 class PositionControlNode(ControllerNode):
@@ -58,7 +59,7 @@ class PositionControlNode(ControllerNode):
         self.debug_vel_pub = self.create_publisher(
             TwistStamped, "control/pose/debug/reference_velocity", 10)
         self.debug_error_pose_pub = self.create_publisher(
-            Pose2D, "control/pose/debug/tracking_error_position", 10)
+            PoseError, "control/pose/debug/tracking_error_position", 10)
         self.debug_error_vel_pub = self.create_publisher(
             TwistStamped, "control/pose/debug/tracking_error_velocity", 10)
         self.metrics = ErrorMetrics(
@@ -262,9 +263,11 @@ class PositionControlNode(ControllerNode):
                 pub.publish(msg)
 
         if self.debug_error_pose_pub.get_subscription_count() > 0:
-            x, y, yaw = self.controller.error
-            self.debug_error_pose_pub.publish(
-                Pose2D(x=float(x), y=float(y), theta=float(yaw)))
+            msg = PoseError()
+            msg.header.stamp = stamp
+            msg.header.frame_id = "world"
+            msg.x, msg.y, msg.yaw = (float(value) for value in self.controller.error)
+            self.debug_error_pose_pub.publish(msg)
 
     def publish_target_marker(self, pose: PoseStamped) -> None:
         """Show the goal as a red arrow in RViz."""

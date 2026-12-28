@@ -5,7 +5,7 @@ from rclpy.node import Node
 from rclpy.executors import MultiThreadedExecutor
 
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
-from geometry_msgs.msg import Wrench, Pose2D, PoseStamped
+from geometry_msgs.msg import Wrench, PoseStamped
 from nav_msgs.msg import Odometry
 from nav2_msgs.action import NavigateToPose
 import math
