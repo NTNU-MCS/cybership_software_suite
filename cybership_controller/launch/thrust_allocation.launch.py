@@ -16,18 +16,14 @@ def generate_launch_description():
         executable="thrust_allocation_node.py",
         name=f"thrust_allocation_node",
         parameters=[
-            {
-                "vessel_model": launch.substitutions.LaunchConfiguration(
-                    "vessel_model"
-                ),
-            },
-            {"frequency": 20.0, }
-        ],
-        arguments=[
-            "--vessel-model",
-            launch.substitutions.LaunchConfiguration("vessel_model"),
-            "--vessel-name",
-            launch.substitutions.LaunchConfiguration("vessel_name"),
+            launch.substitutions.PathJoinSubstitution(
+                [
+                    launch_ros.substitutions.FindPackageShare("cybership_config"),
+                    "config",
+                    launch.substitutions.LaunchConfiguration("vessel_model"),
+                    "thrust_allocation.yaml",
+                ]
+            ),
         ],
         remappings=[
             (

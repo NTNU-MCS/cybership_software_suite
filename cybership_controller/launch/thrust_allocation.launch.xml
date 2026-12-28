@@ -6,9 +6,8 @@
 
     <!-- Thrust allocation node -->
     <node pkg="cybership_controller" exec="thrust_allocation_node.py" name="thrust_allocation_node"
-        namespace="$(var vessel_name)" output="screen" respawn="true" respawn_delay="5"
-        args="--vessel-model $(var vessel_model)">
-        <param name="frequency" value="20.0" />
+        namespace="$(var vessel_name)" output="screen" respawn="true" respawn_delay="5">
+        <param from="$(find-pkg-share cybership_config)/config/$(var vessel_model)/thrust_allocation.yaml" />
         <remap from="control/force/command" to="control/force/command/mux" />
     </node>
 

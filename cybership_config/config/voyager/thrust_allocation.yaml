@@ -1,0 +1,27 @@
+# What the thrust allocation believes about the thrusters. The simulator has its
+# own layout in simulator.yaml, so that the two can disagree on purpose.
+/**:
+  ros__parameters:
+    frequency: 20.0
+
+    allocator:
+      type: pseudo_inverse
+
+    thrusters: [tunnel, port, starboard]
+    layout:
+      tunnel:
+        type: fixed
+        position: [0.3875, 0.0, 0.0]
+        angle: 1.5707963267948966
+        weight: 10.0
+        saturation_limit: 0.7
+      port:
+        type: azimuth
+        position: [-0.4574, -0.055, 0.0]
+        reference_angle: 1.5707963267948966
+        desired_force: [0.0, 0.05]
+      starboard:
+        type: azimuth
+        position: [-0.4547, 0.055, 0.0]
+        reference_angle: -1.5707963267948966
+        desired_force: [0.0, -0.05]

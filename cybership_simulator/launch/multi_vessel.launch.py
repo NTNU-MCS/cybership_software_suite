@@ -21,12 +21,11 @@ def generate_launch_description() -> LaunchDescription:
         'use_gui', default_value='true', description='Launch visualization for both vessels'
     )
 
-    # set_parameter_action = launch_ros.actions.SetParameter(name='use_sim_time', value=True)
-
     ld.add_action(arg_use_gui)
 
     # Resolve parameter file path
     sim_share = get_package_share_directory('cybership_simulator')
+    config_share = get_package_share_directory('cybership_config')
     multi_yaml_path = os.path.join(
         sim_share, 'config', 'multi_vessel_simulation.yaml')
 
@@ -63,17 +62,23 @@ def generate_launch_description() -> LaunchDescription:
     voyager_node = Node(
         namespace='voyager',
         package='cybership_simulator',
-        executable='voyager.py',
+        executable='simulator_node.py',
         name='voyager_simulation',
-    parameters=[multi_yaml_path]
+        parameters=[
+            os.path.join(config_share, 'config', 'voyager', 'simulator.yaml'),
+            multi_yaml_path,
+        ],
     )
 
     drillship_node = Node(
         namespace='drillship',
         package='cybership_simulator',
-        executable='drillship.py',
+        executable='simulator_node.py',
         name='drillship_simulation',
-    parameters=[multi_yaml_path]
+        parameters=[
+            os.path.join(config_share, 'config', 'drillship', 'simulator.yaml'),
+            multi_yaml_path,
+        ],
     )
 
     # Optional visualization for both (conditioned by use_gui)
@@ -96,7 +101,6 @@ def generate_launch_description() -> LaunchDescription:
 
     ld.add_action(voyager_node)
     ld.add_action(drillship_node)
-    ld.add_action(set_parameter_action)
 
     ld.add_action(group_gui)
     ld.add_action(description_launch_voyager)

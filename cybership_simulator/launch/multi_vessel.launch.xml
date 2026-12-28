@@ -4,11 +4,13 @@
 
   <set_param name="use_sim_time" value="true"/>
 
-  <node pkg="cybership_simulator" exec="voyager.py" name="voyager_simulation" namespace="voyager">
+  <node pkg="cybership_simulator" exec="simulator_node.py" name="voyager_simulation" namespace="voyager">
+    <param from="$(find-pkg-share cybership_config)/config/voyager/simulator.yaml"/>
     <param from="$(find-pkg-share cybership_simulator)/config/multi_vessel_simulation.yaml"/>
   </node>
 
-  <node pkg="cybership_simulator" exec="drillship.py" name="drillship_simulation" namespace="drillship">
+  <node pkg="cybership_simulator" exec="simulator_node.py" name="drillship_simulation" namespace="drillship">
+    <param from="$(find-pkg-share cybership_config)/config/drillship/simulator.yaml"/>
     <param from="$(find-pkg-share cybership_simulator)/config/multi_vessel_simulation.yaml"/>
   </node>
 

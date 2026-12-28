@@ -1,0 +1,31 @@
+# The simulated vessel as it "really" is. The controllers have their own model of
+# it in the other files here; change this one to test how robust they are.
+/**:
+  ros__parameters:
+    # The simulator publishes /clock, so it must not wait for it.
+    use_sim_time: false
+
+    hull:
+      length: 1.0
+      beam: 0.3
+      draft: 0.08
+      gm_phi: 0.02
+      gm_theta: 0.02
+
+    thrusters: [tunnel, port, starboard]
+    layout:
+      tunnel:
+        type: fixed
+        position: [0.3875, 0.0, -0.01]
+        angle: 1.5707963267948966
+        frame_id: bow_tunnel_thruster_link
+      port:
+        type: azimuth
+        position: [-0.4574, -0.055, -0.1]
+        frame_id: stern_port_thruster_link
+        limit: 1.0
+      starboard:
+        type: azimuth
+        position: [-0.4547, 0.055, -0.1]
+        frame_id: stern_starboard_thruster_link
+        limit: 1.0

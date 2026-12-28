@@ -1,7 +1,28 @@
 # Cybership Simulator
 
-This package contains simple python scripts to simulate a cyber ship using simplistic physics.
-Each vessel is represented using their own script. The scripts are designed to be run in a loop to simulate the movement of the vessel.
+Simulates a vessel with a simplified hull model from
+[shoeboxpy](https://github.com/incebellipipo/shoeboxpy). It has the same topics
+as the real vessel: it takes `thruster/<name>/command` and publishes
+`measurement/odom` and `measurement/pose`.
 
-Simulated vessels:
-- Cybership Enterprise 1
+```bash
+ros2 launch cybership_simulator voyager.launch.py vessel_name:=voyager
+```
+
+`enterprise.launch.py` and `drillship.launch.py` start the other vessels, and
+`multi_vessel.launch.py` starts Voyager and Drillship together. Add
+`use_gui:=false` to run without RViz.
+
+## Testing robustness
+
+The simulated vessel is described in
+`cybership_config/config/<vessel_model>/simulator.yaml`, separately from what the
+controllers believe about it:
+
+| | Simulated vessel | Controller's model |
+|---|---|---|
+| Thrusters | `simulator.yaml` | `thrust_allocation.yaml` |
+| Hull | `simulator.yaml` | `controller_position.yaml`, `controller_velocity.yaml` |
+
+They do not have to agree. To see how a controller copes with a wrong model, for
+example move a thruster or change the draft in `simulator.yaml` only.

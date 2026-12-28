@@ -4,6 +4,7 @@ project(cybership_controller)
 find_package(ament_cmake REQUIRED)
 find_package(ament_cmake_python REQUIRED)
 find_package(rclpy REQUIRED)
+find_package(generate_parameter_library REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
@@ -11,6 +12,10 @@ find_package(cybership_interfaces REQUIRED)
 
 ament_python_install_package(${PROJECT_NAME}
     PACKAGE_DIR src/${PROJECT_NAME}
+)
+
+generate_parameter_module(thrust_allocation_parameters
+  params/thrust_allocation.yaml
 )
 
 # Install all nodes
@@ -29,7 +34,7 @@ install(
 
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
-  ament_add_pytest_test(test_apply_mapping test/test_apply_mapping.py)
+  ament_add_pytest_test(test_fill_wrench test/test_fill_wrench.py)
 endif()
 
 ament_package()

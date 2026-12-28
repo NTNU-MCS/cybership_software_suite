@@ -1,0 +1,76 @@
+thrust_allocation:
+  frequency:
+    type: double
+    default_value: 20.0
+    description: "Rate at which thruster commands are published (Hz)"
+    validation: {gt<>: [0.0]}
+  autostart:
+    type: bool
+    default_value: true
+    description: "Configure and activate the lifecycle node at startup"
+  publish_zero_on_deactivate:
+    type: bool
+    default_value: true
+    description: "Command zero force to all thrusters when the node is deactivated"
+  allocator:
+    type:
+      type: string
+      description: "Allocation method"
+      validation: {one_of<>: [["pseudo_inverse", "minimum_magnitude_and_azimuth"]]}
+    gamma:
+      type: double
+      default_value: 0.01
+      description: "Steepest descent gain; minimum_magnitude_and_azimuth only"
+      validation: {gt<>: [0.0]}
+    mu:
+      type: double
+      default_value: 0.1
+      description: "Maneuvering gradient gain, larger than gamma; minimum_magnitude_and_azimuth only"
+      validation: {gt<>: [0.0]}
+    rho:
+      type: double
+      default_value: 1.0
+      description: "Safety gain that keeps thrusters within saturation_limit; minimum_magnitude_and_azimuth only"
+      validation: {gt<>: [0.0]}
+  thrusters:
+    type: string_array
+    description: "Names of the thrusters to use. Each needs an entry in layout, and is commanded on thruster/<name>/command"
+    validation: {not_empty<>: [], unique<>: []}
+  layout:
+    __map_thrusters:
+      type:
+        type: string
+        description: "azimuth can push in any direction in the horizontal plane, fixed only along angle"
+        validation: {one_of<>: [["azimuth", "fixed"]]}
+      position:
+        type: double_array
+        description: "Position the allocation assumes, [x, y, z] in the body frame (m)"
+        validation: {fixed_size<>: [3]}
+      angle:
+        type: double
+        default_value: 0.0
+        description: "Direction of a fixed thruster, from the bow towards starboard (rad)"
+      weight:
+        type: double
+        default_value: 1.0
+        description: "Cost of using this thruster; higher means it is used less"
+        validation: {gt<>: [0.0]}
+      saturation_limit:
+        type: double
+        default_value: 1.0
+        description: "Largest force (N); minimum_magnitude_and_azimuth only"
+        validation: {gt<>: [0.0]}
+      rate_limit:
+        type: double
+        default_value: 0.1
+        description: "Largest change of force (N/s); minimum_magnitude_and_azimuth only"
+        validation: {gt<>: [0.0]}
+      reference_angle:
+        type: double
+        default_value: 0.0
+        description: "Preferred direction of an azimuth thruster (rad), 0.0 for none; minimum_magnitude_and_azimuth only"
+      desired_force:
+        type: double_array
+        default_value: [0.0, 0.0]
+        description: "Preferred force [x, y] of an azimuth thruster (N); pseudo_inverse only"
+        validation: {fixed_size<>: [2]}

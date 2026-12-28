@@ -7,10 +7,14 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(ament_cmake_python REQUIRED)
-find_package(cybership_interfaces REQUIRED)
+find_package(generate_parameter_library REQUIRED)
 
 ament_python_install_package(${PROJECT_NAME}
   PACKAGE_DIR src/${PROJECT_NAME}
+)
+
+generate_parameter_module(simulator_parameters
+  params/simulator.yaml
 )
 
 install(
@@ -20,9 +24,7 @@ install(
 
 install(
   PROGRAMS
-    src/${PROJECT_NAME}/voyager.py
-    src/${PROJECT_NAME}/enterprise.py
-    src/${PROJECT_NAME}/drillship.py
+    nodes/simulator_node.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

@@ -1,0 +1,35 @@
+# What the thrust allocation believes about the thrusters. The simulator has its
+# own layout in simulator.yaml, so that the two can disagree on purpose.
+/**:
+  ros__parameters:
+    frequency: 20.0
+
+    allocator:
+      type: minimum_magnitude_and_azimuth
+      gamma: 0.01
+      mu: 0.1
+      rho: 1.0
+
+    # The vessel also has bow_center and stern_center, which are not used.
+    thrusters: [bow_port, bow_starboard, stern_port, stern_starboard]
+    layout:
+      bow_port:
+        type: azimuth
+        position: [0.9344, -0.11, 0.0]
+        saturation_limit: 0.7
+        reference_angle: 2.356194490192345
+      bow_starboard:
+        type: azimuth
+        position: [0.9344, 0.11, 0.0]
+        saturation_limit: 0.7
+        reference_angle: -2.356194490192345
+      stern_port:
+        type: azimuth
+        position: [-0.9911, -0.1644, -0.1]
+        saturation_limit: 0.7
+        reference_angle: 0.7853981633974483
+      stern_starboard:
+        type: azimuth
+        position: [-0.9911, 0.1644, 0.0]
+        saturation_limit: 0.7
+        reference_angle: -0.7853981633974483

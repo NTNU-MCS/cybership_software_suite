@@ -46,4 +46,5 @@ ros2 launch cybership_controller position_controller.launch.py vessel_name:=voya
 ```
 
 Gains and vessel dimensions are read from
-`cybership_config/config/<vessel_model>/controller_*.yaml`.
+`cybership_config/config/<vessel_model>/controller_*.yaml`, and the thruster
+layout from `thrust_allocation.yaml` in the same folder.

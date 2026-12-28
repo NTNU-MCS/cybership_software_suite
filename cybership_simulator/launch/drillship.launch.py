@@ -39,8 +39,16 @@ def generate_launch_description():
     sim_node = Node(
         namespace=launch.substitutions.LaunchConfiguration("vessel_name"),
         package="cybership_simulator",
-        executable="drillship.py",
+        executable="simulator_node.py",
         parameters=[
+            launch.substitutions.PathJoinSubstitution(
+                [
+                    launch_ros.substitutions.FindPackageShare("cybership_config"),
+                    "config",
+                    "drillship",
+                    "simulator.yaml",
+                ]
+            ),
             launch.substitutions.PathJoinSubstitution(
                 [
                     launch_ros.substitutions.FindPackageShare("cybership_simulator"),

@@ -1,0 +1,54 @@
+# The simulated vessel as it "really" is. The controllers have their own model of
+# it in the other files here; change this one to test how robust they are.
+/**:
+  ros__parameters:
+    # The simulator publishes /clock, so it must not wait for it.
+    use_sim_time: false
+
+    hull:
+      length: 3.0
+      beam: 0.4
+      draft: 0.1
+      gm_phi: 0.02
+      gm_theta: 0.02
+
+    # FIXME: conduct a pull test to verify the thruster forces and directions. A gain
+    # of 6.0 roughly matches the behaviour seen in a simple test.
+    thrusters: [bow_port, bow_center, bow_starboard, stern_port, stern_center, stern_starboard]
+    layout:
+      bow_port:
+        type: azimuth
+        position: [0.9344, -0.11, -0.1]
+        frame_id: bow_port_thruster_link
+        limit: 1.0
+        gain: 6.0
+      bow_center:
+        type: azimuth
+        position: [1.0678, 0.0, -0.01]
+        frame_id: bow_center_thruster_link
+        limit: 1.0
+        gain: 6.0
+      bow_starboard:
+        type: azimuth
+        position: [0.9344, 0.11, -0.1]
+        frame_id: bow_starboard_thruster_link
+        limit: 1.0
+        gain: 6.0
+      stern_port:
+        type: azimuth
+        position: [-0.9911, -0.1644, -0.1]
+        frame_id: stern_port_thruster_link
+        limit: 1.0
+        gain: 6.0
+      stern_center:
+        type: azimuth
+        position: [-1.1644, 0.0, -0.01]
+        frame_id: stern_center_thruster_link
+        limit: 1.0
+        gain: 6.0
+      stern_starboard:
+        type: azimuth
+        position: [-0.9911, 0.1644, -0.1]
+        frame_id: stern_starboard_thruster_link
+        limit: 1.0
+        gain: 6.0

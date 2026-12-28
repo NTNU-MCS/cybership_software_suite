@@ -7,7 +7,8 @@
 
   <set_param name="use_sim_time" value="true"/>
 
-  <node pkg="cybership_simulator" exec="enterprise.py" name="sim_$(var vessel_name)" namespace="$(var vessel_name)">
+  <node pkg="cybership_simulator" exec="simulator_node.py" name="sim_$(var vessel_name)" namespace="$(var vessel_name)">
+    <param from="$(find-pkg-share cybership_config)/config/enterprise/simulator.yaml"/>
     <param from="$(find-pkg-share cybership_simulator)/config/simulation.yaml"/>
     <param name="tf_prefix" value="$(var vessel_name)"/>
   </node>
