@@ -32,7 +32,11 @@ class FeedbackLinearizationController:
         # return (a + np.pi) % (2.0 * np.pi) - np.pi
         return np.arctan2(np.sin(a), np.cos(a))
 
-    def compute_tau(self):
+    def reset(self):
+        """No integral state to clear."""
+
+    def compute_tau(self, dt=None):
+        """Return the body-frame force ``[Fx, Fy, Mz]``; ``dt`` is not used."""
         eta = np.asarray(self.eta_signal, float)
         nu  = np.asarray(self.nu_signal,  float)
         eta_d, eta_d_dot, eta_d_ddot = self.eta_d_signal, self.eta_d_dot_signal, self.eta_d_ddot_signal

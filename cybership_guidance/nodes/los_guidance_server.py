@@ -5,7 +5,7 @@ publishing velocity commands
 """
 import rclpy
 
-from cybership_controller.guidance.ros_action_server import LOSGuidanceROS
+from cybership_guidance.los_server import LOSGuidanceROS
 
 
 def main(args=None):

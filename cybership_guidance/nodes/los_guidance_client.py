@@ -12,7 +12,7 @@ import numpy as np
 from nav_msgs.msg import Path
 from geometry_msgs.msg import PoseStamped
 from cybership_interfaces.action import LOSGuidance
-from cybership_controller.guidance.ros_action_client import LOSGuidanceClient
+from cybership_guidance.los_client import LOSGuidanceClient
 import time
 
 def main(args=None):

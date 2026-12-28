@@ -3,7 +3,7 @@
 <package format="3">
   <name>cybership_controller</name>
   <version>0.0.0</version>
-  <description>Guidance, position and velocity control, and thrust allocation</description>
+  <description>Position and velocity control, and thrust allocation</description>
   <maintainer email="emircem.gezer@gmail.com">cem</maintainer>
   <license>GPL-3.0-only</license>
 
@@ -19,7 +19,6 @@
   <depend>nav2_msgs</depend>
   <depend>tf2_ros</depend>
   <depend>tf2_geometry_msgs</depend>
-  <depend>tf_transformations</depend>
   <depend>cybership_interfaces</depend>
   <exec_depend>cybership_config</exec_depend>
   <exec_depend>cybership_tests</exec_depend>

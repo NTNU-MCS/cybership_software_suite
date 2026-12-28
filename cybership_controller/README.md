@@ -1,6 +1,7 @@
 # Cybership Controller
 
-Guidance, control and thrust allocation for CyberShip vessels.
+Position and velocity control, and thrust allocation, for CyberShip vessels.
+Guidance is in `cybership_guidance`.
 
 ## Levels
 
@@ -8,8 +9,6 @@ Each level turns its input into a command for a level below it.
 
 | Level | Python module | Node | Output topic |
 |---|---|---|---|
-| Guidance | `cybership_controller.guidance` | `los_guidance_server.py` | `control/velocity/command/los` |
-| | | `straight_line_node.py`, `straight_line_i_node.py` | `control/force/command/manual` |
 | Position control | `cybership_controller.position` | `position_control_node.py` | `control/force/command/position` |
 | Velocity control | `cybership_controller.velocity` | `velocity_control_node.py` | `control/force/command/velocity` |
 | Thrust allocation | `cybership_controller.allocation` | `thrust_allocation_node.py` | `thruster/*/command` |
@@ -20,8 +19,8 @@ does the same for velocity commands.
 
 ## Controllers
 
-The controllers are plain Python classes without ROS. A guidance node either
-imports one and sends the force itself, or sends commands to a controller node.
+The controllers are plain Python classes without ROS, so guidance nodes can
+import them too.
 
 | Class | Law |
 |---|---|

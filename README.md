@@ -11,6 +11,8 @@ This repository is the home of the CyberShip Software Suite - a collection of RO
 - **cybership_viz**: Nodes and configurations to visualize the vessel in RViz. This package provides a visual representation of the vessel using its URDF models.
 - **cybership_description**: URDF models and coordinate frame definitions for accurate vessel representation.
 - **cybership_config**: Centralized configuration files that are shared and used by various components in the suite.
+- **cybership_controller**: Position control, velocity control and thrust allocation.
+- **cybership_guidance**: Line-of-sight path following and straight-line guidance.
 - **cybership_interfaces**: Common message and service definitions to standardize communication across the suite.
 - **Other modules**: Additional packages for utilities, thruster control, dynamic positioning, and sensor drivers like BNO055 and motion capture (mocap).
 
@@ -142,7 +144,7 @@ Additionally, the cybership_description package can publish the URDF model via:
 ## Additional Notes
 
 Dynamic Positioning:
-The cybership_controller package provides guidance, position and velocity control, and thrust allocation. Launch the complete DP system with `dp.launch.py` from cybership_bringup, or individual controllers from cybership_controller.
+The cybership_controller package provides position and velocity control, and thrust allocation. Guidance is in cybership_guidance. Launch the complete DP system with `dp.launch.py` from cybership_bringup, or individual controllers from cybership_controller.
 
 ## Sensor Integration & Drivers
 

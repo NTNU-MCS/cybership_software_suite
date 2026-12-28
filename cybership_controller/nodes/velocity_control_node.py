@@ -68,7 +68,7 @@ class VelocityControlNode(Node):
                 ('metrics.interval', 1.0),
 
                 # Time step
-                ('dt', 0.1),
+                ('dt', 0.05),
             ]
         )
 

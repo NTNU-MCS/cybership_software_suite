@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """
-Straight-line maneuvering guidance + model-based DP tracking controller.
+Straight-line maneuvering guidance with a tracking controller.
 
-Wraps StraightLineGuidance and BodyFramePIDController into a ROS 2 node.
+Wraps StraightLineGuidance and the controller named by the control.law parameter
+into a ROS 2 node. Defaults suit a 1 m hull; gains for each vessel are in
+cybership_config/config/<vessel_model>/guidance_straight_line.yaml.
 
 Interfaces
 ----------
@@ -10,7 +12,7 @@ Subscriptions:
     measurement/odom        nav_msgs/Odometry       vessel pose + body-frame twist
 
 Publications:
-    command/force/manual    geometry_msgs/Wrench    body-frame force demand [Fx, Fy, Mz]
+    control/force/command/manual    geometry_msgs/Wrench    body-frame force demand [Fx, Fy, Mz]
 
 Services:
     guidance/straight_line/set_line   std_srvs/Empty   read params, call set_line(), start timer
@@ -31,10 +33,13 @@ Parameters
     guidance.p_end_y        float   None    end y [m]   (must be set before calling set_line; reset to None on stop)
     vessel.length           float   1.0     ship length [m]
     vessel.beam             float   0.3     ship beam [m]
-    vessel.draft            float   0.1     ship draft [m]
-    control.kp              float[] [10,10,5]   diagonal Kp [surge, sway, yaw]
-    control.kd              float[] [5,5,2]     diagonal Kd
-    control.ki              float[] [0,0,0]     diagonal Ki (integral gains; reset on set_line)
+    vessel.draft            float   0.05    ship draft [m]
+    control.law             string  feedback_linearization
+                                            tracking controller, read at startup:
+                                            feedback_linearization or body_frame_pid
+    control.kp              float[] [0.3,0.3,0.3]   diagonal Kp [surge, sway, yaw]
+    control.kd              float[] [0.4,0.5,0.2]   diagonal Kd
+    control.ki              float[] [0,0,0]     diagonal Ki (body_frame_pid only; reset on set_line)
     control.frequency       float   20.0    control loop rate [Hz]
     control.max_force       float   5.0     saturation limit for surge and sway [N]
     control.max_torque      float   2.0     saturation limit for yaw [Nm]
@@ -54,8 +59,9 @@ from std_srvs.srv import Empty
 from tf_transformations import euler_from_quaternion
 from shoeboxpy.model3dof import Shoebox
 
-from cybership_controller.guidance.straight_line import StraightLineGuidance
-from cybership_controller.position import BodyFramePIDController
+from cybership_controller.position import BodyFramePIDController, FeedbackLinearizationController
+from cybership_guidance.straight_line import StraightLineGuidance
+
 
 class StraightLineGuidanceNode(Node):
 
@@ -64,7 +70,7 @@ class StraightLineGuidanceNode(Node):
 
         # ---- guidance parameters ----
         self.declare_parameter('guidance.lam', 0.01)
-        self.declare_parameter('guidance.k', 10.0)
+        self.declare_parameter('guidance.k', 8.0)
         self.declare_parameter('guidance.v_d', 0.0)
         self.declare_parameter('guidance.psi_ref_deg', 0.0)
         self.declare_parameter('guidance.sigma', 1)
@@ -77,14 +83,17 @@ class StraightLineGuidanceNode(Node):
         self.declare_parameter('guidance.p_end_y', None, _dyn)
 
         # ---- vessel model parameters ----
-        self.declare_parameter('vessel.length', 3.0)
-        self.declare_parameter('vessel.beam', 0.4)
-        self.declare_parameter('vessel.draft', 0.1)
+        self.declare_parameter('vessel.length', 1.0)
+        self.declare_parameter('vessel.beam', 0.3)
+        self.declare_parameter('vessel.draft', 0.05)
 
         # ---- controller gains ----
-        self.declare_parameter('control.kp', [2.0, 1.5, 8.0])
-        self.declare_parameter('control.kd', [50.0, 20.0, 50.0])
-        self.declare_parameter('control.ki', [0.01, 0.01, 0.1])
+        self.declare_parameter(
+            'control.law', 'feedback_linearization',
+            ParameterDescriptor(read_only=True))
+        self.declare_parameter('control.kp', [0.3, 0.3, 0.3])
+        self.declare_parameter('control.kd', [0.4, 0.5, 0.2])
+        self.declare_parameter('control.ki', [0.0, 0.0, 0.0])
         self.declare_parameter('control.frequency', 20.0)
         self.declare_parameter('control.max_force', 5.0)
         self.declare_parameter('control.max_torque', 2.0)
@@ -95,12 +104,7 @@ class StraightLineGuidanceNode(Node):
             k=self.get_parameter('guidance.k').value,
         )
         freq = self.get_parameter('control.frequency').value
-        self.controller = BodyFramePIDController(
-            model=self._build_model(),
-            Kp=np.diag(self.get_parameter('control.kp').value),
-            Kd=np.diag(self.get_parameter('control.kd').value),
-            Ki=np.diag(self.get_parameter('control.ki').value),
-        )
+        self.controller = self._build_controller()
 
         # ---- subscribers ----
         self._odom_sub = self.create_subscription(
@@ -150,6 +154,20 @@ class StraightLineGuidanceNode(Node):
                 self.guidance.psi_ref = math.radians(float(p.value))
                 self.get_logger().info(f'psi_ref updated: {p.value} deg')
         return SetParametersResult(successful=True)
+
+    def _build_controller(self):
+        law = self.get_parameter('control.law').value
+        gains = {
+            'Kp': np.diag(self.get_parameter('control.kp').value),
+            'Kd': np.diag(self.get_parameter('control.kd').value),
+        }
+        if law == 'feedback_linearization':
+            return FeedbackLinearizationController(self._build_model(), **gains)
+        if law == 'body_frame_pid':
+            gains['Ki'] = np.diag(self.get_parameter('control.ki').value)
+            return BodyFramePIDController(self._build_model(), **gains)
+        raise ValueError(
+            f"control.law must be 'feedback_linearization' or 'body_frame_pid', got '{law}'")
 
     def _build_model(self) -> Shoebox:
         return Shoebox(
@@ -293,7 +311,7 @@ class StraightLineGuidanceNode(Node):
         eta = self.controller.eta_signal
         e_x   = float(eta[0] - eta_d[0])
         e_y   = float(eta[1] - eta_d[1])
-        e_psi = float(BodyFramePIDController.wrap(eta[2] - eta_d[2]))
+        e_psi = float(self.controller.wrap(eta[2] - eta_d[2]))
         self._pub_tracking_error.publish(Vector3(x=e_x, y=e_y, z=e_psi))
 
         # ---- live status ----

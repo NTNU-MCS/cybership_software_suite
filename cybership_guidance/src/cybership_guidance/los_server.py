@@ -21,7 +21,7 @@ from tf_transformations import euler_from_quaternion
 from cybership_interfaces.action import LOSGuidance
 
 # Import underlying LOS guidance implementation
-from cybership_controller.guidance.los import LOSGuidance as BaseLOSGuidance
+from cybership_guidance.los import LOSGuidance as BaseLOSGuidance
 import numpy as np
 from scipy.interpolate import splev
 

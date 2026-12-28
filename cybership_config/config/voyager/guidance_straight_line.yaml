@@ -1,0 +1,17 @@
+/**:
+  ros__parameters:
+    guidance:
+      k: 8.0              # Steepness of the speed ramp
+
+    vessel:
+      length: 1.0         # Length of vessel (m)
+      beam: 0.3           # Width of vessel (m)
+      draft: 0.05          # Draft of vessel (m)
+
+    control:
+      law: feedback_linearization  # feedback_linearization or body_frame_pid
+      # Gains for [surge, sway, yaw]
+      kp: [0.3, 0.3, 0.3]
+      kd: [0.4, 0.5, 0.2]
+      ki: [0.0, 0.0, 0.0]  # Used by body_frame_pid only
+      frequency: 20.0     # Control loop rate (Hz)
