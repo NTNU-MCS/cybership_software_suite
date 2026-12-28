@@ -1,5 +1,18 @@
 
+import math
+
 import numpy as np
+
+
+def wrap_to_pi(angle):
+    """Wrap an angle in radians to [-pi, pi)."""
+    return (angle + np.pi) % (2 * np.pi) - np.pi
+
+
+def yaw_from_quaternion(q) -> float:
+    """Return the heading of a geometry_msgs Quaternion."""
+    return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+
 
 class ExponentialSmoothing():
     """

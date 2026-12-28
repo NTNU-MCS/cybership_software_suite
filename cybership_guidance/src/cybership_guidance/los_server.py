@@ -11,7 +11,6 @@ from rclpy.action import ActionServer
 from rclpy.action import CancelResponse, GoalResponse
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.task import Future
-from rcl_interfaces.msg import SetParametersResult
 
 from nav_msgs.msg import Path, Odometry
 from geometry_msgs.msg import Twist, Vector3, Point
@@ -22,6 +21,7 @@ from cybership_interfaces.action import LOSGuidance
 
 # Import underlying LOS guidance implementation
 from cybership_guidance.los import LOSGuidance as BaseLOSGuidance
+from cybership_guidance.los_guidance_parameters import los_guidance
 import numpy as np
 from scipy.interpolate import splev
 
@@ -32,11 +32,9 @@ class LOSGuidanceROS(Node):
     def __init__(self):
         super().__init__('los_guidance_server', namespace="cybership")
 
-        self.declare_parameter('desired_speed', 0.3)
-        self.declare_parameter('lookahead', 1.4)
-        self.declare_parameter('heading_gain', 1.0)
-        # Distance to the last waypoint at which the goal is reached
-        self.declare_parameter('arrival_radius', 0.3)
+        # Described in params/los_guidance.yaml
+        self._param_listener = los_guidance.ParamListener(self)
+        self.params = self._param_listener.get_params()
 
         # Vehicle pose
         self._position = None
@@ -70,36 +68,15 @@ class LOSGuidanceROS(Node):
         self.guidance_timer = None
         self.path_msg = None
 
-        # Allow runtime tuning of controller/guidance parameters.
-        self.add_on_set_parameters_callback(self.on_parameter_update)
-
         self.get_logger().info('LOS Guidance Action Server started')
 
-    def on_parameter_update(self, params):
-        positive_only = {'desired_speed', 'lookahead', 'arrival_radius'}
-        non_negative = {'heading_gain'}
-
-        for param in params:
-            if param.name in positive_only and float(param.value) <= 0.0:
-                return SetParametersResult(
-                    successful=False, reason=f"{param.name} must be > 0.0")
-            if param.name in non_negative and float(param.value) < 0.0:
-                return SetParametersResult(
-                    successful=False, reason=f"{param.name} must be >= 0.0")
-
-        # If guidance is active, apply changed guidance parameters immediately.
-        if self.guidance is not None:
-            for param in params:
-                if param.name == 'desired_speed':
-                    self.guidance.V_d = float(param.value)
-                elif param.name == 'lookahead':
-                    self.guidance.delta = float(param.value)
-
-        if params:
-            changed = ', '.join([p.name for p in params])
-            self.get_logger().info(f"Updated parameters: {changed}")
-
-        return SetParametersResult(successful=True)
+    def update_parameters(self):
+        """Apply changed parameters, also to a path that is being followed."""
+        if self._param_listener.is_old(self.params):
+            self.params = self._param_listener.get_params()
+            if self.guidance is not None:
+                self.guidance.V_d = self.params.desired_speed
+                self.guidance.delta = self.params.lookahead
 
     def odom_callback(self, msg: Odometry):
         # Update position and heading
@@ -147,6 +124,7 @@ class LOSGuidanceROS(Node):
         if self.active_goal_handle is None:
             return
 
+        self.update_parameters()
         goal_handle = self.active_goal_handle
 
         if goal_handle.is_cancel_requested:
@@ -177,7 +155,7 @@ class LOSGuidanceROS(Node):
 
         # Check completion
         distance = math.hypot(x - self.last_wp[0], y - self.last_wp[1])
-        if distance < float(self.get_parameter('arrival_radius').value):
+        if distance < self.params.arrival_radius:
             goal_handle.succeed()
             self.get_logger().info("LOS guidance finished successfully.")
             self._cmd_pub.publish(Twist())  # stop the vessel
@@ -192,8 +170,7 @@ class LOSGuidanceROS(Node):
         # Compute and normalize heading error
         heading_error = math.atan2(
             math.sin(chi_d - self._yaw), math.cos(chi_d - self._yaw))
-        twist.angular.z = float(
-            self.get_parameter('heading_gain').value) * heading_error
+        twist.angular.z = self.params.heading_gain * heading_error
         self._cmd_pub.publish(twist)
 
     def _finish_goal(self, success: bool):
@@ -220,9 +197,9 @@ class LOSGuidanceROS(Node):
             path_msg, extend=True, n_intermediate=2)
 
         # Initialize guidance
-        V_d = float(self.get_parameter('desired_speed').value)
-        delta = float(self.get_parameter('lookahead').value)
-        self.guidance = BaseLOSGuidance(waypoints, V_d=V_d, delta=delta)
+        self.update_parameters()
+        self.guidance = BaseLOSGuidance(
+            waypoints, V_d=self.params.desired_speed, delta=self.params.lookahead)
         self.last_wp = waypoints[-1]
 
         # Visualize spline path

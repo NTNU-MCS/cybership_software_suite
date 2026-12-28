@@ -1,0 +1,41 @@
+position_controller:
+  dt:
+    type: double
+    default_value: 0.05
+    description: "Time step of the control loop (s)"
+    validation: {gt<>: [0.0]}
+  vessel:
+    length: {type: double, description: "Length of the vessel in the controller's model (m)", validation: {gt<>: [0.0]}}
+    beam: {type: double, description: "Width of the vessel in the controller's model (m)", validation: {gt<>: [0.0]}}
+    draft: {type: double, description: "Draft of the vessel in the controller's model (m)", validation: {gt<>: [0.0]}}
+  control:
+    p_gain:
+      pos: {type: double, description: "Proportional gain on the position error", validation: {gt_eq<>: [0.0]}}
+      yaw: {type: double, description: "Proportional gain on the heading error", validation: {gt_eq<>: [0.0]}}
+    i_gain:
+      pos: {type: double, default_value: 0.0, description: "Integral gain on the position error", validation: {gt_eq<>: [0.0]}}
+      yaw: {type: double, default_value: 0.0, description: "Integral gain on the heading error", validation: {gt_eq<>: [0.0]}}
+    d_gain:
+      vel: {type: double, description: "Gain on the velocity error, the derivative gain of the position control", validation: {gt_eq<>: [0.0]}}
+      yaw: {type: double, description: "Gain on the turn rate error", validation: {gt_eq<>: [0.0]}}
+    max_integral_error:
+      pos: {type: double, default_value: 1.0, description: "Largest integral of the position error (m s)", validation: {gt_eq<>: [0.0]}}
+      yaw: {type: double, default_value: 1.4, description: "Largest integral of the heading error (rad s)", validation: {gt_eq<>: [0.0]}}
+    tolerance:
+      pos: {type: double, default_value: 0.25, description: "Distance at which a goal counts as reached (m)", validation: {gt<>: [0.0]}}
+      yaw: {type: double, default_value: 0.1, description: "Heading error at which a goal counts as reached (rad)", validation: {gt<>: [0.0]}}
+    success_hold_time: {type: double, default_value: 1.0, description: "Time the vessel must stay within tolerance before the goal succeeds (s)", validation: {gt_eq<>: [0.0]}}
+  filter:
+    omega:
+      type: double_array
+      default_value: [0.15, 0.15, 0.15]
+      description: "Natural frequency of the reference filter for [x, y, yaw] (rad/s), higher is faster"
+      validation: {fixed_size<>: [3]}
+    delta:
+      type: double_array
+      default_value: [1.0, 1.0, 1.0]
+      description: "Damping ratio of the reference filter for [x, y, yaw]. Has no effect: the filter always uses 1.0"
+      validation: {fixed_size<>: [3]}
+  metrics:
+    window_size: {type: int, default_value: 200, description: "Number of samples in the tracking error statistics", validation: {gt<>: [0]}}
+    interval: {type: double, default_value: 1.0, description: "Time between published statistics (s)", validation: {gt<>: [0.0]}}

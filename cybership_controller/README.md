@@ -48,3 +48,16 @@ ros2 launch cybership_controller position_controller.launch.py vessel_name:=voya
 Gains and vessel dimensions are read from
 `cybership_config/config/<vessel_model>/controller_*.yaml`, and the thruster
 layout from `thrust_allocation.yaml` in the same folder.
+
+## Parameters
+
+Each node's parameters are defined in `params/`, which also generates the code
+that reads and checks them. A node refuses to start when a required parameter is
+missing or a value is not allowed. They are described in:
+
+- [position_controller](../docs/parameters/position_controller.md)
+- [velocity_controller](../docs/parameters/velocity_controller.md)
+- [thrust_allocation](../docs/parameters/thrust_allocation.md)
+
+After changing a file in `params/`, run `docs/parameters/generate.sh`. The tests
+check the configuration of every vessel, including for misspelled names.

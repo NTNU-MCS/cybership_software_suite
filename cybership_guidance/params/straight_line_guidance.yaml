@@ -1,0 +1,25 @@
+straight_line_guidance:
+  guidance:
+    lam: {type: double, default_value: 0.01, description: "Path regularisation, much smaller than 1. Read when a line is set", validation: {gt<>: [0.0]}}
+    k: {type: double, default_value: 8.0, description: "Steepness of the speed ramp. Read when a line is set", validation: {gt<>: [0.0]}}
+    v_d: {type: double, default_value: 0.0, description: "Desired speed along the line, negative to go back (m/s)"}
+    psi_ref_deg: {type: double, default_value: 0.0, description: "Heading reference (deg), unless align_heading is set"}
+    sigma: {type: int, default_value: 1, description: "Speed ramp: 0 for a step, 1 for a smooth start and stop", validation: {one_of<>: [[0, 1]]}}
+    align_heading: {type: bool, default_value: false, description: "Point the vessel along the line"}
+    use_vessel_pos: {type: bool, default_value: true, description: "Start the line at the vessel's position. Read when a line is set"}
+  vessel:
+    length: {type: double, description: "Length of the vessel in the controller's model (m)", read_only: true, validation: {gt<>: [0.0]}}
+    beam: {type: double, description: "Width of the vessel in the controller's model (m)", read_only: true, validation: {gt<>: [0.0]}}
+    draft: {type: double, description: "Draft of the vessel in the controller's model (m)", read_only: true, validation: {gt<>: [0.0]}}
+  control:
+    law:
+      type: string
+      description: "Tracking controller"
+      read_only: true
+      validation: {one_of<>: [["feedback_linearization", "body_frame_pid"]]}
+    kp: {type: double_array, description: "Proportional gains for [surge, sway, yaw]", validation: {fixed_size<>: [3], lower_element_bounds<>: [0.0]}}
+    kd: {type: double_array, description: "Derivative gains for [surge, sway, yaw]", validation: {fixed_size<>: [3], lower_element_bounds<>: [0.0]}}
+    ki: {type: double_array, default_value: [0.0, 0.0, 0.0], description: "Integral gains for [surge, sway, yaw]; body_frame_pid only", validation: {fixed_size<>: [3], lower_element_bounds<>: [0.0]}}
+    frequency: {type: double, default_value: 20.0, description: "Rate of the control loop (Hz)", read_only: true, validation: {gt<>: [0.0]}}
+    max_force: {type: double, default_value: 5.0, description: "Largest force in surge and in sway (N)", validation: {gt_eq<>: [0.0]}}
+    max_torque: {type: double, default_value: 2.0, description: "Largest torque in yaw (Nm)", validation: {gt_eq<>: [0.0]}}

@@ -26,3 +26,5 @@ controllers believe about it:
 
 They do not have to agree. To see how a controller copes with a wrong model, for
 example move a thruster or change the draft in `simulator.yaml` only.
+
+The parameters are described in [simulator](../docs/parameters/simulator.md).

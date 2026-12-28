@@ -1,0 +1,5 @@
+los_guidance:
+  desired_speed: {type: double, default_value: 0.3, description: "Speed along the path (m/s)", validation: {gt<>: [0.0]}}
+  lookahead: {type: double, default_value: 1.4, description: "Distance along the path to the point the vessel steers for (m)", validation: {gt<>: [0.0]}}
+  heading_gain: {type: double, default_value: 1.0, description: "Turn rate per heading error (1/s)", validation: {gt_eq<>: [0.0]}}
+  arrival_radius: {type: double, default_value: 0.3, description: "Distance to the last waypoint at which the goal is reached (m)", validation: {gt<>: [0.0]}}

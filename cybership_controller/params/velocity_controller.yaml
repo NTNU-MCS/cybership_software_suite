@@ -1,0 +1,36 @@
+velocity_controller:
+  dt:
+    type: double
+    default_value: 0.05
+    description: "Time step of the control loop (s)"
+    validation: {gt<>: [0.0]}
+  vessel:
+    length: {type: double, description: "Length of the vessel in the controller's model (m)", validation: {gt<>: [0.0]}}
+    beam: {type: double, description: "Width of the vessel in the controller's model (m)", validation: {gt<>: [0.0]}}
+    draft: {type: double, description: "Draft of the vessel in the controller's model (m)", validation: {gt<>: [0.0]}}
+  control:
+    p_gain:
+      surge: {type: double, description: "Proportional gain in surge", validation: {gt_eq<>: [0.0]}}
+      sway: {type: double, description: "Proportional gain in sway", validation: {gt_eq<>: [0.0]}}
+      yaw: {type: double, description: "Proportional gain in yaw", validation: {gt_eq<>: [0.0]}}
+    i_gain:
+      surge: {type: double, default_value: 0.0, description: "Integral gain in surge", validation: {gt_eq<>: [0.0]}}
+      sway: {type: double, default_value: 0.0, description: "Integral gain in sway", validation: {gt_eq<>: [0.0]}}
+      yaw: {type: double, default_value: 0.0, description: "Integral gain in yaw", validation: {gt_eq<>: [0.0]}}
+    d_gain:
+      surge: {type: double, default_value: 0.0, description: "Derivative gain in surge", validation: {gt_eq<>: [0.0]}}
+      sway: {type: double, default_value: 0.0, description: "Derivative gain in sway", validation: {gt_eq<>: [0.0]}}
+      yaw: {type: double, default_value: 0.0, description: "Derivative gain in yaw", validation: {gt_eq<>: [0.0]}}
+    i_max:
+      type: double
+      default_value: 1.0
+      description: "Largest integral of the velocity error, 0.0 turns integral action off"
+      validation: {gt_eq<>: [0.0]}
+    filter_alpha:
+      type: double
+      default_value: 0.1
+      description: "Smoothing of the derivatives, lower is smoother"
+      validation: {bounds<>: [0.0, 1.0]}
+  metrics:
+    window_size: {type: int, default_value: 50, description: "Number of samples in the tracking error statistics", validation: {gt<>: [0]}}
+    interval: {type: double, default_value: 1.0, description: "Time between published statistics (s)", validation: {gt<>: [0.0]}}

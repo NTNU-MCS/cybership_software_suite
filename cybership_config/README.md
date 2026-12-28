@@ -4,10 +4,17 @@ The `cybership_config` package is part of the Cybership Software Suite, providin
 
 ## Contents
 
-This package contains:
+`config/<vessel_model>/` holds the values for each vessel:
 
-- Configuration files for Cybership vessels and components
-- Installation instructions for making configurations available to other packages
+| File | Used by | Parameters |
+|---|---|---|
+| `controller_position.yaml` | Position controller | [position_controller](../docs/parameters/position_controller.md) |
+| `controller_velocity.yaml` | Velocity controller | [velocity_controller](../docs/parameters/velocity_controller.md) |
+| `thrust_allocation.yaml` | Thrust allocation | [thrust_allocation](../docs/parameters/thrust_allocation.md) |
+| `guidance_straight_line.yaml` | Straight-line guidance | [straight_line_guidance](../docs/parameters/straight_line_guidance.md) |
+| `simulator.yaml` | Simulator | [simulator](../docs/parameters/simulator.md) |
+
+The other files configure the hardware drivers and the localization on the vessel.
 
 ## Dependencies
 

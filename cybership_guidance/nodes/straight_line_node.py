@@ -3,8 +3,7 @@
 Straight-line maneuvering guidance with a tracking controller.
 
 Wraps StraightLineGuidance and the controller named by the control.law parameter
-into a ROS 2 node. Defaults suit a 1 m hull; gains for each vessel are in
-cybership_config/config/<vessel_model>/guidance_straight_line.yaml.
+into a ROS 2 node.
 
 Interfaces
 ----------
@@ -20,29 +19,12 @@ Services:
 
 Parameters
 ----------
-    guidance.lam            float   0.01    path regularisation (λ ≪ 1)
-    guidance.k              float   8.0     tanh ramp steepness
-    guidance.v_d            float   0.0     desired speed [m/s]
-    guidance.psi_ref_deg    float   0.0     heading reference [deg] — converted to rad
-    guidance.sigma          int     1       smooth acceleration {0=step, 1=tanh}
-    guidance.align_heading  bool    False   override psi_ref with path bearing
-    guidance.use_vessel_pos bool    True    use current odom as p_start
+    Described in params/straight_line_guidance.yaml, except for the points of the line:
+
     guidance.p_start_x      float   None    start x [m]  (ignored if use_vessel_pos; reset to None on stop)
     guidance.p_start_y      float   None    start y [m]  (ignored if use_vessel_pos; reset to None on stop)
     guidance.p_end_x        float   None    end x [m]   (must be set before calling set_line; reset to None on stop)
     guidance.p_end_y        float   None    end y [m]   (must be set before calling set_line; reset to None on stop)
-    vessel.length           float   1.0     ship length [m]
-    vessel.beam             float   0.3     ship beam [m]
-    vessel.draft            float   0.05    ship draft [m]
-    control.law             string  feedback_linearization
-                                            tracking controller, read at startup:
-                                            feedback_linearization or body_frame_pid
-    control.kp              float[] [0.3,0.3,0.3]   diagonal Kp [surge, sway, yaw]
-    control.kd              float[] [0.4,0.5,0.2]   diagonal Kd
-    control.ki              float[] [0,0,0]     diagonal Ki (body_frame_pid only; reset on set_line)
-    control.frequency       float   20.0    control loop rate [Hz]
-    control.max_force       float   5.0     saturation limit for surge and sway [N]
-    control.max_torque      float   2.0     saturation limit for yaw [Nm]
 """
 import json
 import math
@@ -51,7 +33,7 @@ import numpy as np
 import rclpy
 from rclpy.node import Node
 from rclpy.parameter import Parameter
-from rcl_interfaces.msg import ParameterDescriptor, SetParametersResult
+from rcl_interfaces.msg import ParameterDescriptor
 from nav_msgs.msg import Odometry
 from geometry_msgs.msg import Wrench, Vector3
 from std_msgs.msg import Float64, String
@@ -61,6 +43,7 @@ from shoeboxpy.model3dof import Shoebox
 
 from cybership_controller.position import BodyFramePIDController, FeedbackLinearizationController
 from cybership_guidance.straight_line import StraightLineGuidance
+from cybership_guidance.straight_line_guidance_parameters import straight_line_guidance
 
 
 class StraightLineGuidanceNode(Node):
@@ -68,42 +51,21 @@ class StraightLineGuidanceNode(Node):
     def __init__(self):
         super().__init__('straight_line_guidance', allow_undeclared_parameters=True)
 
-        # ---- guidance parameters ----
-        self.declare_parameter('guidance.lam', 0.01)
-        self.declare_parameter('guidance.k', 8.0)
-        self.declare_parameter('guidance.v_d', 0.0)
-        self.declare_parameter('guidance.psi_ref_deg', 0.0)
-        self.declare_parameter('guidance.sigma', 1)
-        self.declare_parameter('guidance.align_heading', False)
-        self.declare_parameter('guidance.use_vessel_pos', True)
+        self._param_listener = straight_line_guidance.ParamListener(self)
+        self.params = self._param_listener.get_params()
+
+        # Not in the schema, which has no parameters without a value
         _dyn = ParameterDescriptor(dynamic_typing=True)
         self.declare_parameter('guidance.p_start_x', None, _dyn)
         self.declare_parameter('guidance.p_start_y', None, _dyn)
         self.declare_parameter('guidance.p_end_x', None, _dyn)
         self.declare_parameter('guidance.p_end_y', None, _dyn)
 
-        # ---- vessel model parameters ----
-        self.declare_parameter('vessel.length', 1.0)
-        self.declare_parameter('vessel.beam', 0.3)
-        self.declare_parameter('vessel.draft', 0.05)
-
-        # ---- controller gains ----
-        self.declare_parameter(
-            'control.law', 'feedback_linearization',
-            ParameterDescriptor(read_only=True))
-        self.declare_parameter('control.kp', [0.3, 0.3, 0.3])
-        self.declare_parameter('control.kd', [0.4, 0.5, 0.2])
-        self.declare_parameter('control.ki', [0.0, 0.0, 0.0])
-        self.declare_parameter('control.frequency', 20.0)
-        self.declare_parameter('control.max_force', 5.0)
-        self.declare_parameter('control.max_torque', 2.0)
-
         # ---- instantiate guidance and controller ----
         self.guidance = StraightLineGuidance(
-            lam=self.get_parameter('guidance.lam').value,
-            k=self.get_parameter('guidance.k').value,
+            lam=self.params.guidance.lam,
+            k=self.params.guidance.k,
         )
-        freq = self.get_parameter('control.frequency').value
         self.controller = self._build_controller()
 
         # ---- subscribers ----
@@ -131,49 +93,32 @@ class StraightLineGuidanceNode(Node):
             Empty, 'guidance/straight_line/stop', self._stop_callback)
 
         self._control_timer = None
-        self._dt = 1.0 / freq
-
-        self.add_on_set_parameters_callback(self._on_set_parameters)
+        self._dt = 1.0 / self.params.control.frequency
 
         self.get_logger().info('straight_line_guidance node ready')
 
     # ------------------------------------------------------------------
 
-    def _on_set_parameters(self, params):
-        for p in params:
-            if p.name == 'control.kp':
-                self.controller.Kp = np.diag(p.value)
-                self.get_logger().info(f'Kp updated: {p.value}')
-            elif p.name == 'control.kd':
-                self.controller.Kd = np.diag(p.value)
-                self.get_logger().info(f'Kd updated: {p.value}')
-            elif p.name == 'control.ki':
-                self.controller.Ki = np.diag(p.value)
-                self.get_logger().info(f'Ki updated: {p.value}')
-            elif p.name == 'guidance.psi_ref_deg':
-                self.guidance.psi_ref = math.radians(float(p.value))
-                self.get_logger().info(f'psi_ref updated: {p.value} deg')
-        return SetParametersResult(successful=True)
+    def _update_parameters(self):
+        """Apply parameters that were changed, e.g. from the web interface."""
+        if self._param_listener.is_old(self.params):
+            self.params = self._param_listener.get_params()
+            self.controller.Kp = np.diag(self.params.control.kp)
+            self.controller.Kd = np.diag(self.params.control.kd)
+            self.controller.Ki = np.diag(self.params.control.ki)
 
     def _build_controller(self):
-        law = self.get_parameter('control.law').value
-        gains = {
-            'Kp': np.diag(self.get_parameter('control.kp').value),
-            'Kd': np.diag(self.get_parameter('control.kd').value),
-        }
-        if law == 'feedback_linearization':
+        control = self.params.control
+        gains = {'Kp': np.diag(control.kp), 'Kd': np.diag(control.kd)}
+        if control.law == 'feedback_linearization':
             return FeedbackLinearizationController(self._build_model(), **gains)
-        if law == 'body_frame_pid':
-            gains['Ki'] = np.diag(self.get_parameter('control.ki').value)
-            return BodyFramePIDController(self._build_model(), **gains)
-        raise ValueError(
-            f"control.law must be 'feedback_linearization' or 'body_frame_pid', got '{law}'")
+        return BodyFramePIDController(self._build_model(), Ki=np.diag(control.ki), **gains)
 
     def _build_model(self) -> Shoebox:
         return Shoebox(
-            L=self.get_parameter('vessel.length').value,
-            B=self.get_parameter('vessel.beam').value,
-            T=self.get_parameter('vessel.draft').value,
+            L=self.params.vessel.length,
+            B=self.params.vessel.beam,
+            T=self.params.vessel.draft,
         )
 
     def _odom_callback(self, msg: Odometry):
@@ -196,12 +141,13 @@ class StraightLineGuidanceNode(Node):
 
     def _set_line_callback(self, _request, response):
         # Snapshot all guidance parameters at the moment "Set line / start" is pressed.
-        self.guidance.lam   = float(self.get_parameter('guidance.lam').value)
-        self.guidance.k     = float(self.get_parameter('guidance.k').value)
-        self.guidance.v_d   = float(self.get_parameter('guidance.v_d').value)
-        self.guidance.sigma = int(self.get_parameter('guidance.sigma').value)
-        self.guidance.psi_ref = math.radians(
-            float(self.get_parameter('guidance.psi_ref_deg').value))
+        self._update_parameters()
+        guidance = self.params.guidance
+        self.guidance.lam = guidance.lam
+        self.guidance.k = guidance.k
+        self.guidance.v_d = guidance.v_d
+        self.guidance.sigma = guidance.sigma
+        self.guidance.psi_ref = math.radians(guidance.psi_ref_deg)
 
         p_end_x = self.get_parameter('guidance.p_end_x').value if self.has_parameter('guidance.p_end_x') else None
         p_end_y = self.get_parameter('guidance.p_end_y').value if self.has_parameter('guidance.p_end_y') else None
@@ -222,7 +168,7 @@ class StraightLineGuidanceNode(Node):
         else:
             # Both axes set: treat as absolute world coordinates (existing behaviour).
             p_end = [p_end_x, p_end_y]
-            if self.get_parameter('guidance.use_vessel_pos').value:
+            if guidance.use_vessel_pos:
                 p_start = None
             else:
                 p_start_x = self.get_parameter('guidance.p_start_x').value if self.has_parameter('guidance.p_start_x') else None
@@ -272,18 +218,18 @@ class StraightLineGuidanceNode(Node):
 
         # sigma, v_d, and psi_ref can be changed live from the UI without
         # restarting the guidance loop.
-        self.guidance.sigma = int(self.get_parameter('guidance.sigma').value)
-        self.guidance.v_d = float(self.get_parameter('guidance.v_d').value)
+        self._update_parameters()
+        self.guidance.sigma = self.params.guidance.sigma
+        self.guidance.v_d = self.params.guidance.v_d
 
-        if self.get_parameter('guidance.align_heading').value:
+        if self.params.guidance.align_heading:
             # keep psi_ref locked to the path bearing
             self.guidance.psi_ref = math.atan2(
                 self.guidance.p1[1] - self.guidance.p0[1],
                 self.guidance.p1[0] - self.guidance.p0[0],
             )
         else:
-            self.guidance.psi_ref = math.radians(
-                float(self.get_parameter('guidance.psi_ref_deg').value))
+            self.guidance.psi_ref = math.radians(self.params.guidance.psi_ref_deg)
 
         eta_d, eta_d_dot, eta_d_ddot = self.guidance.step(self._dt)
 
@@ -293,8 +239,8 @@ class StraightLineGuidanceNode(Node):
 
         tau = self.controller.compute_tau(dt=self._dt)
 
-        max_f = float(self.get_parameter('control.max_force').value)
-        max_t = float(self.get_parameter('control.max_torque').value)
+        max_f = self.params.control.max_force
+        max_t = self.params.control.max_torque
         tau = np.array([
             np.clip(tau[0], -max_f, max_f),
             np.clip(tau[1], -max_f, max_f),

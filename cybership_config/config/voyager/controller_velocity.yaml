@@ -34,7 +34,6 @@
 
       # Control limits and filtering
       i_max: 0.0          # Maximum integral contribution (anti-windup)
-      smooth_limit: true   # Enable smooth limiting for control outputs
       filter_alpha: 0.1    # Smoothing factor for desired velocity (0-1, lower = more smoothing)
 
     # Performance metrics configuration

@@ -17,12 +17,7 @@ the force itself.
 ros2 run cybership_guidance los_guidance_server.py --ros-args -r __ns:=/voyager
 ```
 
-| Parameter | Default | Meaning |
-|---|---|---|
-| `desired_speed` | 0.3 | Speed along the path (m/s) |
-| `lookahead` | 1.4 | Lookahead distance (m) |
-| `heading_gain` | 1.0 | Turn rate per heading error (1/s) |
-| `arrival_radius` | 0.3 | Distance to the last waypoint at which the goal is reached (m) |
+Its parameters are described in [los_guidance](../docs/parameters/los_guidance.md).
 
 ## Straight-line guidance
 
@@ -32,5 +27,7 @@ ros2 launch cybership_guidance straight_line.launch.py vessel_name:=voyager vess
 
 `control.law` selects the tracking controller, `feedback_linearization` or
 `body_frame_pid`. It is set for each vessel, together with the gains, in
-`cybership_config/config/<vessel_model>/guidance_straight_line.yaml`. The node's
-other parameters are documented at the top of `nodes/straight_line_node.py`.
+`cybership_config/config/<vessel_model>/guidance_straight_line.yaml`. All
+parameters are described in
+[straight_line_guidance](../docs/parameters/straight_line_guidance.md), and the
+points of the line at the top of `nodes/straight_line_node.py`.

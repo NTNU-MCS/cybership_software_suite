@@ -129,6 +129,17 @@ class RffVelocityController():
         self._prev_tau = tau.copy()
         return tau
 
+    def copy_state(self, other: "RffVelocityController") -> None:
+        """Continue from the state of another controller, e.g. after new gains."""
+        self._prev_vd = other._prev_vd
+        self._int_e = other._int_e
+        self._prev_tau = other._prev_tau
+        for name in ('_vd_dot_smoother', '_e_dot_smoother'):
+            if hasattr(other, name):
+                smoother = getattr(other, name)
+                smoother.r = self.config.get("filter_alpha", 0.7)
+                setattr(self, name, smoother)
+
     def reset(self):
         """Reset the controller state."""
         self._prev_vd = np.zeros(3)

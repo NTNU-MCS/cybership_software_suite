@@ -7,407 +7,105 @@
 # Copyright (C) 2025: NTNU, Trondheim
 # Licensed under GPL-3.0-or-later
 # ---------------------------------------------------------------------------
+"""Follows velocity commands with the RffVelocityController.
 
+The parameters are described in params/velocity_controller.yaml.
+"""
 import numpy as np
 import rclpy
-from rclpy.node import Node
-from rcl_interfaces.msg import SetParametersResult
-from geometry_msgs.msg import Twist, Wrench
+from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
-import shoeboxpy.model3dof as box
+from shoeboxpy.model3dof import Shoebox
 
-from std_srvs.srv import SetBool
-
-from cybership_controller.velocity.reference_feedforward import RffVelocityController as VelocityController
-
-# Add import for performance metrics
-try:
-    from cybership_interfaces.msg import PerformanceMetrics
-except ImportError:
-    print("cybership_msgs not found. Skipping performance metrics.")
+from cybership_controller.controller_node import ControllerNode, ErrorMetrics
+from cybership_controller.velocity import RffVelocityController
+from cybership_controller.velocity_controller_parameters import velocity_controller
 
 
+def _twist(velocity) -> Twist:
+    msg = Twist()
+    msg.linear.x, msg.linear.y, msg.angular.z = (float(value) for value in velocity)
+    return msg
 
-class VelocityControlNode(Node):
-    """
-    ROS Node for velocity control using a reference filter.
-    Subscribes to cmd_vel for velocity commands and publishes control forces/moments.
-    """
+
+class VelocityControlNode(ControllerNode):
 
     def __init__(self):
-        super().__init__("velocity_control_node")
+        super().__init__("velocity_control_node", velocity_controller)
 
-        # Declare parameters with default values
-        self.declare_parameters(
-            "",
-            [
-                # Vessel dimensions
-                ('vessel.length', 1.0),
-                ('vessel.beam', 0.3),
-                ('vessel.draft', 0.05),
+        self.controller = None
+        self.nu = np.zeros(3)  # Measured velocity [u, v, r]
+        self.nu_cmd = np.zeros(3)  # Commanded velocity [u, v, r]
 
-                # Control gains
-                ('control.p_gain.surge', 1.0),
-                ('control.p_gain.sway', 1.0),
-                ('control.p_gain.yaw', 1.0),
+        self.create_subscription(
+            Twist, "control/velocity/command", self.command_callback, 10)
+        self.create_subscription(
+            Odometry, "measurement/odom", self.odom_callback, 1)
 
-                ('control.i_gain.surge', 0.0),
-                ('control.i_gain.sway', 0.0),
-                ('control.i_gain.yaw', 0.0),
+        self.debug_reference_pub = self.create_publisher(
+            Twist, "control/velocity/debug/reference_velocity", 10)
+        self.debug_error_pub = self.create_publisher(
+            Twist, "control/velocity/debug/tracking_error_velocity", 10)
+        self.metrics = ErrorMetrics(
+            self, "control/velocity/debug/performance_metrics", "Velocity tracking error")
 
-                ('control.d_gain.surge', 0.3),
-                ('control.d_gain.sway', 0.3),
-                ('control.d_gain.yaw', 0.3),
+        self.start()
 
-                ('control.i_max', 1.0),
-                ('control.smooth_limit', True),
-                ('control.filter_alpha', 0.1),
-
-                # Performance metrics
-                ('metrics.window_size', 50),
-                ('metrics.interval', 1.0),
-
-                # Time step
-                ('dt', 0.05),
-            ]
+    def configure(self) -> None:
+        vessel = Shoebox(
+            L=self.params.vessel.length,
+            B=self.params.vessel.beam,
+            T=self.params.vessel.draft,
         )
+        control = self.params.control
 
-        # Add parameter callbacks for runtime updates
-        self.add_on_set_parameters_callback(self._on_parameter_update)
-        self.add_post_set_parameters_callback(self._post_parameter_update)
+        def diagonal(gain):
+            return np.diag([gain.surge, gain.sway, gain.yaw])
 
-        # Get current parameter values
-        self.dt = self.get_parameter('dt').value
+        previous = self.controller
+        self.controller = RffVelocityController(config={
+            "M": vessel.M_eff,
+            "D": vessel.D,
+            "Kp": diagonal(control.p_gain),
+            "Ki": diagonal(control.i_gain),
+            "Kd": diagonal(control.d_gain),
+            "I_max": control.i_max,
+            "filter_alpha": control.filter_alpha,
+        })
+        if previous is not None:
+            self.controller.copy_state(previous)
+        self.metrics.configure(
+            self.params.metrics.window_size, self.params.metrics.interval)
 
-        # Initialize vessel and controller
-        self._snapshot_parameters()
+    def reset(self) -> None:
+        self.controller.reset()
+        self.metrics.reset()
 
-        self.nu_prev = np.zeros(3)  # [u, v, r] previous velocities
-        self.nu_cmd = np.zeros(3)  # [u, v, r] desired velocities
-        self.nu_cmd_prev = np.zeros(3)  # [u, v, r] desired velocities
+    def command_callback(self, msg: Twist) -> None:
+        self.nu_cmd = np.array([msg.linear.x, msg.linear.y, msg.angular.z])
 
-        # Current velocity state
-        self.nu = np.zeros(3)  # [u, v, r]
+    def odom_callback(self, msg: Odometry) -> None:
+        twist = msg.twist.twist
+        self.nu = np.array([twist.linear.x, twist.linear.y, twist.angular.z])
 
-        # Subscribe to cmd_vel (velocity commands)
-        self.cmd_vel_sub = self.create_subscription(
-            Twist,
-            'control/velocity/command',
-            self.cmd_vel_callback,
-            10
-        )
+    def compute_tau(self):
+        error = self.nu_cmd - self.nu
+        if self.debug_reference_pub.get_subscription_count() > 0:
+            self.debug_reference_pub.publish(_twist(self.nu_cmd))
+        if self.debug_error_pub.get_subscription_count() > 0:
+            self.debug_error_pub.publish(_twist(error))
+        self.metrics.add(float(np.linalg.norm(error)))
 
-        # Subscribe to odometry for current velocity
-        self.odom_sub = self.create_subscription(
-            Odometry,
-            'measurement/odom',
-            self.odom_callback,
-            1
-        )
-
-        # Publisher for control commands
-        self.control_pub = self.create_publisher(
-            Wrench,
-            'control/force/command',
-            10
-        )
-
-        # Add debug publishers for tracking performance
-        self.debug_vel_cmd_pub = self.create_publisher(
-            Twist,
-            'control/velocity/debug/reference_velocity',
-            10
-        )
-        self.debug_error_vel_pub = self.create_publisher(
-            Twist,
-            'control/velocity/debug/tracking_error_velocity',
-            10
-        )
-
-        # Performance metrics publisher
-        self.debug_metrics_pub = None
-        if 'PerformanceMetrics' in globals():
-            self.debug_metrics_pub = self.create_publisher(
-                PerformanceMetrics,
-                "control/velocity/debug/performance_metrics",
-                10
-            )
-
-        # --- Performance metrics ---
-        # Performance metrics tracking with moving window
-        self.window_size = self.get_parameter('metrics.window_size').value
-        self.error_window = []  # Store recent velocity errors
-        self.start_time = None
-        self.sample_count = 0
-
-        # Time between metrics calculations
-        self.metrics_interval = self.get_parameter('metrics.interval').value
-        self.last_metrics_time = 0.0
-
-        # Timer for control loop
-        self.timer = self.create_timer(self.dt, self.control_loop)
-
-        # Service to enable/disable the velocity controller
-        self.enabled = True
-        self.state_service = self.create_service(
-            SetBool,
-            f"{self.get_name()}/change_state",
-            self.change_state_callback
-        )
-
-        self.get_logger().info("Velocity controller initialized with parameters")
-
-    def _snapshot_parameters(self):
-        """Update vessel, controller, and metrics configuration from parameters."""
-        # Get vessel dimensions
-        vessel_length = self.get_parameter('vessel.length').value
-        vessel_beam = self.get_parameter('vessel.beam').value
-        vessel_draft = self.get_parameter('vessel.draft').value
-
-        # Create vessel model
-        self.vessel = box.Shoebox(L=vessel_length, B=vessel_beam, T=vessel_draft)
-
-        # Get control gains
-        self.k_p_gain = np.array([
-            self.get_parameter('control.p_gain.surge').value,
-            self.get_parameter('control.p_gain.sway').value,
-            self.get_parameter('control.p_gain.yaw').value
-        ])
-
-        self.k_i_gain = np.array([
-            self.get_parameter('control.i_gain.surge').value,
-            self.get_parameter('control.i_gain.sway').value,
-            self.get_parameter('control.i_gain.yaw').value
-        ])
-
-        self.k_d_gain = np.array([
-            self.get_parameter('control.d_gain.surge').value,
-            self.get_parameter('control.d_gain.sway').value,
-            self.get_parameter('control.d_gain.yaw').value
-        ])
-
-        # Create/update controller
-        self.controller = VelocityController(
-            config={
-                "M": self.vessel.M_eff,
-                "D": self.vessel.D,
-                "Kp": np.diag(self.k_p_gain),
-                "Ki": np.diag(self.k_i_gain),
-                "Kd": np.diag(self.k_d_gain),
-                "I_max": self.get_parameter('control.i_max').value,
-                "smooth_limit": self.get_parameter('control.smooth_limit').value,
-                "filter_alpha": self.get_parameter('control.filter_alpha').value,
-                "dt": self.dt,
-            }
-        )
-
-        # Update metrics parameters
-        self.window_size = self.get_parameter('metrics.window_size').value
-        self.metrics_interval = self.get_parameter('metrics.interval').value
-
-        self.get_logger().info(f"Updated configuration - vessel: [{vessel_length}, {vessel_beam}, {vessel_draft}], " +
-                              f"P: {self.k_p_gain}, I: {self.k_i_gain}, D: {self.k_d_gain}")
-
-    def _on_parameter_update(self, params):
-        """Accept parameter updates so they can be applied post-update."""
-        return SetParametersResult(successful=True)
-
-    def _post_parameter_update(self, params):
-        """Handle timer recreation and refresh configuration after updates."""
-        updated_params = [param.name for param in params]
-
-        for param in params:
-            if param.name == 'dt':
-                self.dt = param.value
-                if hasattr(self, 'timer'):
-                    self.timer.cancel()
-                self.timer = self.create_timer(self.dt, self.control_loop)
-
-        if updated_params:
-            self.get_logger().info(f"Parameters updated: {updated_params}")
-
-        self._snapshot_parameters()
-
-    def cmd_vel_callback(self, msg: Twist):
-        """
-        Process incoming velocity commands.
-
-        Parameters:
-        -----------
-        msg : Twist
-            Desired velocity command
-        """
-        # Extract the desired velocities from the Twist message
-        # Linear velocities: x (surge), y (sway)
-        # Angular velocity: z (yaw rate)
-        self.nu_cmd = np.array([
-            msg.linear.x,  # surge velocity (u)
-            msg.linear.y,  # sway velocity (v)
-            msg.angular.z  # yaw rate (r)
-        ])
-
-        self.get_logger().debug(
-            f"Received cmd_vel: [{self.nu_cmd[0]:.2f}, {self.nu_cmd[1]:.2f}, {self.nu_cmd[2]:.2f}]")
-
-    def odom_callback(self, msg: Odometry):
-        """
-        Update current velocity from odometry.
-
-        Parameters:
-        -----------
-        msg : Odometry
-            Odometry message containing current state
-        """
-        # Extract body-fixed velocities
-        self.nu = np.array([
-            msg.twist.twist.linear.x,   # surge velocity (u)
-            msg.twist.twist.linear.y,   # sway velocity (v)
-            msg.twist.twist.angular.z   # yaw rate (r)
-        ])
-
-    def process_performance_metrics(self, desired_vel, error_vel):
-        """
-        Process and publish debug information using a moving window approach.
-        """
-        # Publish command velocity for debugging
-        msg = Twist()
-        msg.linear.x = desired_vel[0]
-        msg.linear.y = desired_vel[1]
-        msg.angular.z = desired_vel[2]
-
-        self.debug_vel_cmd_pub.publish(msg)
-
-        # Publish velocity error for debugging
-        error_twist = Twist()
-        error_twist.linear.x = error_vel[0]
-        error_twist.linear.y = error_vel[1]
-        error_twist.linear.z = 0.0
-        error_twist.angular.x = 0.0
-        error_twist.angular.y = 0.0
-        error_twist.angular.z = error_vel[2]
-        self.debug_error_vel_pub.publish(error_twist)
-
-        # Update metrics using moving window
-        error_norm = np.sqrt(
-            error_vel[0]**2 + error_vel[1]**2 + error_vel[2]**2)
-
-        # Initialize start time if not already set
-        if self.start_time is None:
-            self.start_time = self.get_clock().now().nanoseconds / 1e9
-
-        # Add newest error to window
-        self.error_window.append(error_norm)
-
-        # Keep window at fixed size
-        if len(self.error_window) > self.window_size:
-            self.error_window.pop(0)
-
-        self.sample_count += 1
-
-        current_time = self.get_clock().now().nanoseconds / 1e9
-        if current_time - self.last_metrics_time >= self.metrics_interval and len(self.error_window) > 0:
-            self.last_metrics_time = current_time
-
-            # Calculate window statistics
-            error_array = np.array(self.error_window)
-
-            if self.debug_metrics_pub is not None:
-                metrics_msg = PerformanceMetrics()
-                metrics_msg.header.stamp = self.get_clock().now().to_msg()
-                metrics_msg.header.frame_id = "voyager"
-                metrics_msg.message = "Velocity tracking error"
-
-                # Calculate statistics over the window
-                metrics_msg.mean = np.mean(error_array)
-                metrics_msg.median = np.median(error_array)
-                metrics_msg.rms = np.sqrt(np.mean(np.square(error_array)))
-                metrics_msg.min = np.min(error_array)
-                metrics_msg.max = np.max(error_array)
-                metrics_msg.stddev = np.std(error_array)
-
-                self.debug_metrics_pub.publish(metrics_msg)
-
-                self.get_logger().info(
-                    f"Velocity tracking metrics - Mean: {metrics_msg.mean:.3f}, "
-                    f"RMS: {metrics_msg.rms:.3f}, Max: {metrics_msg.max:.3f}"
-                )
-
-    def control_loop(self):
-        """
-        Periodic control loop to update reference filter and publish control commands.
-        """
-        # Skip control loop if controller is disabled
-        if not self.enabled:
-            return
-        tau = self.controller.update(
-            current_velocity=self.nu,
-            desired_velocity=self.nu_cmd,
-            dt=self.dt
-        )
-
-        # Calculate velocity error for metrics
-        error_vel = self.nu_cmd - self.nu
-
-        # Process and publish performance metrics
-        self.process_performance_metrics(self.nu_cmd, error_vel)
-
-        # Create and publish Wrench message
-        wrench_msg = Wrench()
-        wrench_msg.force.x = float(tau[0])
-        wrench_msg.force.y = float(tau[1])
-        wrench_msg.force.z = 0.0
-        wrench_msg.torque.x = 0.0
-        wrench_msg.torque.y = 0.0
-        wrench_msg.torque.z = float(tau[2])
-
-        self.control_pub.publish(wrench_msg)
-
-    def change_state_callback(self, request, response):
-        """
-        Callback for the change_state service to enable/disable the controller.
-        """
-        self.enabled = request.data
-
-        if self.enabled:
-            # Start clean: drop what was accumulated while not in control
-            self.controller.reset()
-            self.start_time = None
-            self.error_window.clear()
-            self.sample_count = 0
-            self.last_metrics_time = 0.0
-            response.message = "Velocity controller enabled"
-            self.get_logger().info(response.message)
-        else:
-                       # Publish zero forces and torques to reset the controller
-            zero_wrench = Wrench()
-            self.control_pub.publish(zero_wrench)
-            response.message = "Velocity controller disabled"
-            self.get_logger().info(response.message)
-
-        response.success = True
-        return response
+        return self.controller.update(
+            current_velocity=self.nu, desired_velocity=self.nu_cmd, dt=self.params.dt)
 
 
 def main(args=None):
-    """
-    Main function to initialize and run the velocity control node with a multithreaded executor.
-    """
     rclpy.init(args=args)
     node = VelocityControlNode()
-
-    # Create a multithreaded executor
-    executor = rclpy.executors.MultiThreadedExecutor()
-    executor.add_node(node)
-
-    try:
-        # Spin the executor instead of the node directly
-        executor.spin()
-    except KeyboardInterrupt:
-        node.get_logger().info("Keyboard interrupt, shutting down...")
-    finally:
-        executor.shutdown()
-        node.destroy_node()
-        rclpy.shutdown()
+    rclpy.spin(node)
+    node.destroy_node()
+    rclpy.shutdown()
 
 
 if __name__ == "__main__":

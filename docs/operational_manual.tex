@@ -1171,10 +1171,12 @@
 	\begin{enumerate}
 		\item Add URDF and mesh files to \texttt{cybership\_description/urdf/} and
 		\texttt{cybership\_description/meshes/}.
-		\item Create a vessel-specific configuration directory under \texttt{cybership\_config/}.
+		\item Create \texttt{cybership\_config/config/<model>/} with the gains, the thruster layout
+		(\texttt{thrust\_allocation.yaml}) and the simulated vessel (\texttt{simulator.yaml}). The parameters
+		are described in \texttt{docs/parameters/}.
 		\item Add a new \texttt{<model>.launch.py} in \texttt{cybership\_bringup/launch/}.
 		\item Register the model string in \texttt{cybership\_utilities/utilities.py}.
-		\item Implement force and velocity controllers in \texttt{cybership\_controller/} for the new model.
+		\item Add the model to \texttt{VESSELS} in the \texttt{test\_config.py} tests, which check these files.
 	\end{enumerate}
 	
 	\subsection{Node Naming Convention}
