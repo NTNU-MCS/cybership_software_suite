@@ -17,11 +17,11 @@ find_package(tf2_ros REQUIRED)
 include_directories(include)
 
 add_executable(ned_to_enu_transformer_cpp src/ned_to_enu_transformer.cpp)
-ament_target_dependencies(ned_to_enu_transformer_cpp
-  rclcpp
-  std_msgs
-  geometry_msgs
-  tf2_ros
+target_link_libraries(ned_to_enu_transformer_cpp
+  ${rclcpp_TARGETS}
+  ${std_msgs_TARGETS}
+  ${geometry_msgs_TARGETS}
+  ${tf2_ros_TARGETS}
 )
 
 

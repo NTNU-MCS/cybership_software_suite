@@ -21,33 +21,33 @@ include_directories(
 )
 
 
-add_library(cybership_mocap
+add_library(cybership_mocap STATIC
   src/cybership_mocap.cpp
 )
-ament_target_dependencies(cybership_mocap
-  rclcpp
-  tf2
-  tf2_ros
-  sensor_msgs
-  std_msgs
-  geometry_msgs
-  mocap4r2_msgs
-  nav_msgs
+target_link_libraries(cybership_mocap
+  ${rclcpp_TARGETS}
+  ${tf2_TARGETS}
+  ${tf2_ros_TARGETS}
+  ${sensor_msgs_TARGETS}
+  ${std_msgs_TARGETS}
+  ${geometry_msgs_TARGETS}
+  ${mocap4r2_msgs_TARGETS}
+  ${nav_msgs_TARGETS}
 )
 
 add_executable(cybership_mocap_node
   src/cybership_mocap_node.cpp
 )
 
-ament_target_dependencies(cybership_mocap_node
-  rclcpp
-  tf2
-  tf2_ros
-  sensor_msgs
-  std_msgs
-  geometry_msgs
-  mocap4r2_msgs
-  nav_msgs
+target_link_libraries(cybership_mocap_node
+  ${rclcpp_TARGETS}
+  ${tf2_TARGETS}
+  ${tf2_ros_TARGETS}
+  ${sensor_msgs_TARGETS}
+  ${std_msgs_TARGETS}
+  ${geometry_msgs_TARGETS}
+  ${mocap4r2_msgs_TARGETS}
+  ${nav_msgs_TARGETS}
 )
 target_link_libraries(cybership_mocap_node
   cybership_mocap

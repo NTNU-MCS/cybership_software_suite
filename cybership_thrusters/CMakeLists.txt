@@ -16,27 +16,27 @@ include_directories(
   include
 )
 
-add_library(${PROJECT_NAME}
+add_library(${PROJECT_NAME} STATIC
   src/${PROJECT_NAME}.cpp
   src/voith_schneider.cpp
   src/fixed.cpp
   src/azimuth.cpp
 )
-ament_target_dependencies(${PROJECT_NAME}
-  rclcpp
-  std_msgs
-  std_srvs
-  geometry_msgs
+target_link_libraries(${PROJECT_NAME}
+  ${rclcpp_TARGETS}
+  ${std_msgs_TARGETS}
+  ${std_srvs_TARGETS}
+  ${geometry_msgs_TARGETS}
 )
 
 add_executable(${PROJECT_NAME}_node
   src/${PROJECT_NAME}_node.cpp
 )
-ament_target_dependencies(${PROJECT_NAME}_node
-  rclcpp
-  std_msgs
-  std_srvs
-  geometry_msgs
+target_link_libraries(${PROJECT_NAME}_node
+  ${rclcpp_TARGETS}
+  ${std_msgs_TARGETS}
+  ${std_srvs_TARGETS}
+  ${geometry_msgs_TARGETS}
 )
 target_link_libraries(${PROJECT_NAME}_node
   ${PROJECT_NAME}

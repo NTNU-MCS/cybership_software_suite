@@ -1,6 +1,6 @@
 #include "rclcpp/rclcpp.hpp"
-#include "tf2/LinearMath/Quaternion.h"
-#include "tf2/LinearMath/Matrix3x3.h"
+#include "tf2/LinearMath/Quaternion.hpp"
+#include "tf2/LinearMath/Matrix3x3.hpp"
 #include "geometry_msgs/msg/pose_with_covariance_stamped.hpp"
 
 class NEDToENUPublisher : public rclcpp::Node
