@@ -46,7 +46,8 @@ RUN . /opt/ros/${ROS_DISTRO}/setup.sh && \
     python3 -m venv /ros/venv --system-site-packages --symlinks && \
     touch /ros/venv/COLCON_IGNORE && \
     . /ros/venv/bin/activate && \
-    find /ros/src -name "requirements*txt" -exec pip install -r {} \;
+    pip install --upgrade pip && \
+    pip install $(find /ros/src -name "requirements*txt" -printf '-r %p ')
 
 RUN /bin/bash -c "source /opt/ros/${ROS_DISTRO}/setup.sh && cd /ros && colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release && \
     echo 'source /ros/install/setup.sh' >> /home/ros_user/.bashrc && \

@@ -79,19 +79,22 @@ curl -fsSL https://raw.githubusercontent.com/NTNU-MCS/cybership_software_suite/r
     touch venv/COLCON_IGNORE
     ```
 
-3. Install Python Dependencies
+3. Install Dependencies
+
+    Run `rosdep` first, so that `pip` uses the system NumPy, SciPy and Matplotlib.
 
     ```bash
     cd $ROS_WORKSPACE
     source venv/bin/activate
+    rosdep install --from-paths src -i
+    pip install --upgrade pip
     find src/cybership_software_suite -name "requirements*txt" -exec pip install -r {} \;
     ```
 
-4. Install ROS Dependencies and Build
+4. Build
 
     ```bash
     cd $ROS_WORKSPACE
-    rosdep install --from-paths src -i
     colcon build --symlink-install
     ```
 

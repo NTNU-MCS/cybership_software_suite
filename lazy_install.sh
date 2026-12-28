@@ -154,24 +154,29 @@ PY
 python -c "import ament_package" 2>/dev/null || err "Python in the virtual environment cannot import 'ament_package'. This usually means ROS Python paths were not picked up. Verify that '/opt/ros/$ROS_DISTRO/setup.bash' was sourced and that /opt/ros is present in the venv's sys.path."
 
 ##############################################
-# INSTALL PYTHON DEPENDENCIES
-##############################################
-
-msg "Installing Python dependencies..."
-
-find "src/$REPO_NAME" -name "requirements*txt" -print0 | \
-while IFS= read -r -d '' req; do
-    msg "Installing requirements from: $req"
-    pip install -r "$req"
-done
-
-##############################################
 # INSTALL ROS DEPENDENCIES
 ##############################################
 
 msg "Installing ROS dependencies via rosdep..."
 
 rosdep install --from-paths src -i -y --rosdistro "$ROS_DISTRO"
+
+##############################################
+# INSTALL PYTHON DEPENDENCIES
+##############################################
+
+# Runs after rosdep so pip finds the system NumPy, SciPy and Matplotlib and
+# does not install its own copies.
+msg "Installing Python dependencies..."
+
+# Humble's stock pip cannot build shoeboxpy.
+pip install --upgrade pip
+
+find "src/$REPO_NAME" -name "requirements*txt" -print0 | \
+while IFS= read -r -d '' req; do
+    msg "Installing requirements from: $req"
+    pip install -r "$req"
+done
 
 ##############################################
 # BUILD WORKSPACE

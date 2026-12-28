@@ -10,6 +10,9 @@
   <depend>cybership_interfaces</depend>
   <depend>geometry_msgs</depend>
   <depend>nav_msgs</depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
+  <exec_depend>python3-matplotlib</exec_depend>
   <buildtool_depend>ament_cmake_python</buildtool_depend>
 
   <export>

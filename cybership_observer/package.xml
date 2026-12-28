@@ -13,6 +13,7 @@
   <depend>rclpy</depend>
   <depend>robot_localization</depend>
   <depend>tf_transformations</depend>
+  <exec_depend>python3-numpy</exec_depend>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>ament_cmake_python</buildtool_depend>
