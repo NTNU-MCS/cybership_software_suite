@@ -16,7 +16,7 @@ import numpy as np
 import rclpy
 
 from rclpy.executors import MultiThreadedExecutor
-from cybership_tests.go_to_client import NavigateToPoseClient
+from cybership_controller.goal_client import NavigateToPoseClient
 
 
 

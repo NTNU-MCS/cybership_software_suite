@@ -22,7 +22,6 @@
   <depend>tf2_geometry_msgs</depend>
   <depend>cybership_interfaces</depend>
   <exec_depend>cybership_config</exec_depend>
-  <exec_depend>cybership_tests</exec_depend>
   <exec_depend>cybership_utilities</exec_depend>
   <exec_depend>topic_tools</exec_depend>
   <exec_depend>python3-numpy</exec_depend>

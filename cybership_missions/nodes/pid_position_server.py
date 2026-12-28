@@ -12,7 +12,7 @@ import math
 import numpy as np
 from scipy.spatial.transform import Rotation as R
 import time
-from cybership_tests.go_to_client import NavigateToPoseClient
+from cybership_controller.goal_client import NavigateToPoseClient
 
 def wrap_to_pi(angle):
     """

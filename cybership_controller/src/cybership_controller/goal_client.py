@@ -60,17 +60,3 @@ class NavigateToPoseClient(Node):
         result = future.result().result
         self.get_logger().info(f'Action result: {result}')
         self._goal_handle = None
-
-
-
-def main(args=None):
-    rclpy.init(args=args)
-    node = NavigateToPoseClient()
-    # Use a MultiThreadedExecutor so callbacks can run concurrently
-    executor = rclpy.executors.MultiThreadedExecutor()
-    rclpy.spin(node, executor)
-    node.destroy_node()
-    rclpy.shutdown()
-
-if __name__ == '__main__':
-    main()
