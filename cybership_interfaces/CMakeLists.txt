@@ -14,7 +14,6 @@ find_package(rosidl_default_generators REQUIRED)
 
 set(msg_files
   msg/PerformanceMetrics.msg
-  msg/PoseError.msg
 )
 set(srv_files
   srv/ResetSimulator.srv

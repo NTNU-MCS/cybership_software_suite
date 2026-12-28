@@ -1,6 +1,3 @@
-# Pose to start again from
-float64 x    # m
-float64 y    # m
-float64 yaw  # rad
+geometry_msgs/Pose pose
 ---
 bool success

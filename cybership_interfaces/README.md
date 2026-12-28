@@ -11,13 +11,12 @@ The `cybership_interfaces` package defines custom messages and services that are
 ### Services
 
 - **ResetSimulator.srv**: Service to reset the simulator with a specified 2D pose
-  - **Request**: `x`, `y` and `yaw` - Target pose for reset
+  - **Request**: `geometry_msgs/Pose` - Target pose for reset
   - **Response**: `bool success` - Indicates if reset was successful
 
 ### Messages
 
 - **PerformanceMetrics.msg**: Statistics of a tracking error
-- **PoseError.msg**: Difference between two poses, with `x`, `y` and `yaw`
 
 ## Dependencies
 

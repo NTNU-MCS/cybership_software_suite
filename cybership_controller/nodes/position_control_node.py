@@ -34,7 +34,6 @@ from cybership_controller.controller_node import ControllerNode, ErrorMetrics
 from cybership_controller.position import PosePIDController, ThirdOrderReferenceFilter
 from cybership_controller.position_controller_parameters import position_controller
 from cybership_controller.utils import wrap_to_pi, yaw_from_quaternion
-from cybership_interfaces.msg import PoseError
 
 
 class PositionControlNode(ControllerNode):
@@ -59,7 +58,7 @@ class PositionControlNode(ControllerNode):
         self.debug_vel_pub = self.create_publisher(
             TwistStamped, "control/pose/debug/reference_velocity", 10)
         self.debug_error_pose_pub = self.create_publisher(
-            PoseError, "control/pose/debug/tracking_error_position", 10)
+            PoseStamped, "control/pose/debug/tracking_error_position", 10)
         self.debug_error_vel_pub = self.create_publisher(
             TwistStamped, "control/pose/debug/tracking_error_velocity", 10)
         self.metrics = ErrorMetrics(
@@ -240,15 +239,18 @@ class PositionControlNode(ControllerNode):
         """Publish the reference and the errors, if anyone listens."""
         stamp = self.get_clock().now().to_msg()
 
-        if self.debug_pose_pub.get_subscription_count() > 0:
-            x, y, yaw = self.ref_filter.eta_d
-            msg = PoseStamped()
-            msg.header.stamp = stamp
-            msg.header.frame_id = "world"
-            msg.pose.position.x, msg.pose.position.y = float(x), float(y)
-            msg.pose.orientation.z = math.sin(yaw / 2)
-            msg.pose.orientation.w = math.cos(yaw / 2)
-            self.debug_pose_pub.publish(msg)
+        for pub, (x, y, yaw) in (
+            (self.debug_pose_pub, self.ref_filter.eta_d),
+            (self.debug_error_pose_pub, self.controller.error),
+        ):
+            if pub.get_subscription_count() > 0:
+                msg = PoseStamped()
+                msg.header.stamp = stamp
+                msg.header.frame_id = "world"
+                msg.pose.position.x, msg.pose.position.y = float(x), float(y)
+                msg.pose.orientation.z = math.sin(yaw / 2)
+                msg.pose.orientation.w = math.cos(yaw / 2)
+                pub.publish(msg)
 
         for pub, velocity in (
             (self.debug_vel_pub, self.ref_filter.eta_d_dot),
@@ -261,13 +263,6 @@ class PositionControlNode(ControllerNode):
                 msg.twist.linear.x, msg.twist.linear.y, msg.twist.angular.z = (
                     float(value) for value in velocity)
                 pub.publish(msg)
-
-        if self.debug_error_pose_pub.get_subscription_count() > 0:
-            msg = PoseError()
-            msg.header.stamp = stamp
-            msg.header.frame_id = "world"
-            msg.x, msg.y, msg.yaw = (float(value) for value in self.controller.error)
-            self.debug_error_pose_pub.publish(msg)
 
     def publish_target_marker(self, pose: PoseStamped) -> None:
         """Show the goal as a red arrow in RViz."""
