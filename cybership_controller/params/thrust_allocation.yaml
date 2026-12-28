@@ -68,7 +68,7 @@ thrust_allocation:
       reference_angle:
         type: double
         default_value: 0.0
-        description: "Preferred direction of an azimuth thruster (rad), 0.0 for none; minimum_magnitude_and_azimuth only"
+        description: "Preferred direction of an azimuth thruster, from the bow towards starboard (rad); minimum_magnitude_and_azimuth only"
       desired_force:
         type: double_array
         default_value: [0.0, 0.0]

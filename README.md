@@ -83,7 +83,7 @@ curl -fsSL https://raw.githubusercontent.com/NTNU-MCS/cybership_software_suite/r
 
 3. Install Dependencies
 
-    Run `rosdep` first, so that `pip` uses the system NumPy, SciPy and Matplotlib.
+    Run `rosdep` first, so that `pip` uses the system NumPy and SciPy.
 
     ```bash
     cd $ROS_WORKSPACE

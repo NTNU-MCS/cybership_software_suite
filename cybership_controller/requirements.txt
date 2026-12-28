@@ -1,1 +1,1 @@
-skadipy @ git+https://github.com/incebellipipo/skadipy.git@v0.0.3
+skadipy @ git+https://github.com/incebellipipo/skadipy.git@v0.1.0

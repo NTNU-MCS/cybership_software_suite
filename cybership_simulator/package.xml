@@ -18,8 +18,6 @@
   <exec_depend>cybership_description</exec_depend>
   <exec_depend>cybership_utilities</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
-  <exec_depend>python3-scipy</exec_depend>
-  <exec_depend>python3-matplotlib</exec_depend>
   <buildtool_depend>ament_cmake_python</buildtool_depend>
 
   <test_depend>ament_cmake_pytest</test_depend>

@@ -166,7 +166,7 @@ rosdep install --from-paths src -i -y --rosdistro "$ROS_DISTRO"
 # INSTALL PYTHON DEPENDENCIES
 ##############################################
 
-# Runs after rosdep so pip finds the system NumPy, SciPy and Matplotlib and
+# Runs after rosdep so pip finds the system NumPy and SciPy and
 # does not install its own copies.
 msg "Installing Python dependencies..."
 

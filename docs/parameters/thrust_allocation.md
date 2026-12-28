@@ -228,7 +228,7 @@ Largest change of force (N/s); minimum_magnitude_and_azimuth only
 
 ## layout.<thrusters>.reference_angle
 
-Preferred direction of an azimuth thruster (rad), 0.0 for none; minimum_magnitude_and_azimuth only
+Preferred direction of an azimuth thruster, from the bow towards starboard (rad); minimum_magnitude_and_azimuth only
 
 
 * Type: `double`
