@@ -13,7 +13,7 @@ find_package(tf2_ros REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
-find_package(mocap4r2_msgs REQUIRED)
+find_package(mocap4r2_interfaces REQUIRED)
 find_package(nav_msgs REQUIRED)
 
 include_directories(
@@ -31,7 +31,7 @@ target_link_libraries(cybership_mocap
   ${sensor_msgs_TARGETS}
   ${std_msgs_TARGETS}
   ${geometry_msgs_TARGETS}
-  ${mocap4r2_msgs_TARGETS}
+  ${mocap4r2_interfaces_TARGETS}
   ${nav_msgs_TARGETS}
 )
 
@@ -46,7 +46,7 @@ target_link_libraries(cybership_mocap_node
   ${sensor_msgs_TARGETS}
   ${std_msgs_TARGETS}
   ${geometry_msgs_TARGETS}
-  ${mocap4r2_msgs_TARGETS}
+  ${mocap4r2_interfaces_TARGETS}
   ${nav_msgs_TARGETS}
 )
 target_link_libraries(cybership_mocap_node

@@ -12,6 +12,8 @@
   <depend>rclpy</depend>
   <depend>robot_localization</depend>
   <exec_depend>cybership_controller</exec_depend>
+  <exec_depend>cybership_mocap</exec_depend>
+  <exec_depend>mocap4r2_qualisys_driver</exec_depend>
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
 

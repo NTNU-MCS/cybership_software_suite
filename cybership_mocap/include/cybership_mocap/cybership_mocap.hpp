@@ -6,7 +6,7 @@
 #include "string"
 
 #include "rclcpp/rclcpp.hpp"
-#include "mocap4r2_msgs/msg/rigid_bodies.hpp"
+#include "mocap4r2_interfaces/msg/rigid_bodies.hpp"
 #include "tf2_ros/transform_broadcaster.hpp"
 #include "tf2/LinearMath/Quaternion.hpp"
 #include "nav_msgs/msg/odometry.hpp"
@@ -28,6 +28,8 @@ private:
 
         bool publish_tf;
 
+        double publish_rate;
+
         void declare(CybershipMocap && node);
 
         void update(CybershipMocap && node);
@@ -35,7 +37,7 @@ private:
 
     Config m_config;
 
-    rclcpp::Subscription<mocap4r2_msgs::msg::RigidBodies>::SharedPtr m_mocap_sub;
+    rclcpp::Subscription<mocap4r2_interfaces::msg::RigidBodies>::SharedPtr m_mocap_sub;
 
     rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr m_odom_pub;
 
@@ -43,7 +45,14 @@ private:
 
     std::unique_ptr<tf2_ros::TransformBroadcaster> m_tf_broadcaster;
 
-    void f_mocapCallback(const mocap4r2_msgs::msg::RigidBodies::SharedPtr msg);
+    rclcpp::Time m_next_publish{0, 0, RCL_ROS_TIME};
+
+    bool m_body_reported = false;
+
+    const mocap4r2_interfaces::msg::RigidBody * f_findBody(
+        const mocap4r2_interfaces::msg::RigidBodies & msg) const;
+
+    void f_mocapCallback(const mocap4r2_interfaces::msg::RigidBodies::SharedPtr msg);
 
 public:
     CybershipMocap();

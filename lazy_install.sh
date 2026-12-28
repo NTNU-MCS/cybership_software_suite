@@ -106,6 +106,7 @@ fi
 
 msg "Updating submodules..."
 cd "$ROS_WORKSPACE/src/$REPO_NAME"
+git submodule sync --recursive  # the address of a submodule can change
 git submodule update --init --recursive
 
 ##############################################

@@ -40,7 +40,7 @@ USER ros_user
 RUN sudo chown -R ros_user:ros_user /ros && \
     git -C /ros/src/cybership submodule update --init --recursive  && \
     rosdep update && \
-    rosdep install --from-paths /ros/src --ignore-src -r -y
+    rosdep install --from-paths /ros/src --ignore-src -r -y --skip-keys rviz2
 
 RUN . /opt/ros/${ROS_DISTRO}/setup.sh && \
     python3 -m venv /ros/venv --system-site-packages --symlinks && \

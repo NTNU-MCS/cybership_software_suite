@@ -2,6 +2,8 @@
   ros__parameters:
     world_frame: world
     base_frame: voyager/mocap_link
-    rigid_body_name: "0"
+    # Name of the 6DOF body in QTM
+    rigid_body_name: cybership_voyager
     topic_name: measurement/pose
     publish_tf: false
+    publish_rate: 10.0  # Hz, 0.0 for every frame

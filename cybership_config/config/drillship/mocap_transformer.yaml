@@ -2,6 +2,8 @@
   ros__parameters:
     world_frame: world
     base_frame: drillship/mocap_link
-    rigid_body_name: "1"
+    # Name of the 6DOF body in QTM
+    rigid_body_name: cybership_drillship
     topic_name: measurement/pose
     publish_tf: false
+    publish_rate: 10.0  # Hz, 0.0 for every frame

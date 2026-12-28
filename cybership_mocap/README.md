@@ -20,7 +20,7 @@ The `cybership_mocap` package connects to an external motion capture system (usi
 - ROS 2
 - tf2 & tf2_ros
 - sensor_msgs, std_msgs, geometry_msgs
-- mocap4r2_msgs
+- mocap4r2_interfaces
 - nav_msgs
 
 ### Building
@@ -50,15 +50,18 @@ The node behavior can be configured via parameters in the `config.yaml` file:
 |-----------|-------------|---------|
 | `world_frame` | The name of the world/global reference frame | "mocap" |
 | `base_frame` | The name of the robot's base frame | "cybership/base_link" |
-| `rigid_body_name` | The name of the rigid body in the mocap system | "cybership" |
+| `rigid_body_name` | The name of the rigid body in the mocap system, or its position in the list, from 0 | "cybership" |
 | `topic_name` | Topic name to which the pose will be published | "cybership/pose" |
 | `publish_tf` | Whether to publish the transform to TF | true |
+| `publish_rate` | Rate of the published pose (Hz), 0.0 for every frame of the mocap system | 10.0 |
+
+Nothing is published while the mocap system does not track the body.
 
 ## Node Details
 
 ### Subscribed Topics
 
-- `rigid_bodies` ([mocap4r2_msgs/msg/RigidBodies](https://github.com/MOCAP4ROS2-Project/mocap4r2_msgs)) - Motion capture data from the mocap system
+- `rigid_bodies` ([mocap4r2_interfaces/msg/RigidBodies](https://github.com/MOCAP4ROS2-Project/mocap4r2_interfaces)) - Motion capture data from the mocap system
 
 ### Published Topics
 

@@ -6,7 +6,7 @@ cybership_mocap_node:
     # The name of the robot's base frame
     base_frame: "cybership/base_link"
 
-    # The name of the rigid body in the mocap system
+    # The name of the rigid body in the mocap system, or its position in the list, from 0
     rigid_body_name: "cybership"
 
     # Topic name to which the pose will be published
@@ -14,3 +14,6 @@ cybership_mocap_node:
 
     # Whether to publish the transform to TF
     publish_tf: true
+
+    # Rate of the published pose (Hz), 0.0 for every frame of the mocap system
+    publish_rate: 10.0
