@@ -171,14 +171,23 @@ class PositionControlNode(ControllerNode):
         the goal when this callback returns, so it waits without blocking.
         """
         pose = goal_handle.request.pose
-        try:
-            if pose.header.frame_id not in ("odom", "/odom"):
-                pose = self.tf_buffer.transform(pose, "odom", timeout=Duration(seconds=0.2))
-        except (TransformException, ValueError) as error:
-            self.get_logger().error(
-                f"Cannot transform the goal from '{pose.header.frame_id}' to odom: {error}")
+        if self.latest_odom is None:
+            self.get_logger().error("Goal rejected, there is no odometry yet")
             goal_handle.abort()
             return NavigateToPose.Result()
+
+        # The controller works in the frame of the odometry. "odom" is accepted
+        # as another name for it.
+        frame = self.latest_odom.header.frame_id
+        try:
+            if pose.header.frame_id not in (frame, "odom", "/odom"):
+                pose = self.tf_buffer.transform(pose, frame, timeout=Duration(seconds=0.2))
+        except (TransformException, ValueError) as error:
+            self.get_logger().error(
+                f"Cannot transform the goal from '{pose.header.frame_id}' to '{frame}': {error}")
+            goal_handle.abort()
+            return NavigateToPose.Result()
+        pose.header.frame_id = frame
 
         if self._goal_handle is not None:
             self._finish_goal("abort")  # Replaced by the new goal
@@ -218,7 +227,7 @@ class PositionControlNode(ControllerNode):
         feedback = NavigateToPose.Feedback()
         now = self.get_clock().now()
         feedback.current_pose.header.stamp = now.to_msg()
-        feedback.current_pose.header.frame_id = "odom"
+        feedback.current_pose.header.frame_id = self.latest_odom.header.frame_id
         feedback.current_pose.pose = self.latest_odom.pose.pose
         feedback.distance_remaining = distance
         self._goal_handle.publish_feedback(feedback)
