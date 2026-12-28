@@ -146,9 +146,8 @@
 		\addlinespace
 		\texttt{cybership\_interfaces}  & Custom ROS~2 message and service definitions for maritime operations.                                          \\
 		\addlinespace
-		\texttt{cybership\_controller}  & Base package for vessel controllers.                                                                           \\
+		\texttt{cybership\_controller}  & Guidance, position and velocity control, thrust allocation.                                                                           \\
 		\addlinespace
-		\texttt{cybership\_dp}          & Dynamic positioning controllers (force and velocity).                                                          \\
 		\addlinespace
 		\texttt{cybership\_thrusters}   & Low-level thruster drivers supporting VSP, fixed, and azimuth types.                                           \\
 		\addlinespace
@@ -862,7 +861,7 @@
 	\label{sec:dp}
 	% ============================================================
 	
-	The \texttt{cybership\_dp} package implements two layered controllers for dynamic positioning.
+	The \texttt{cybership\_controller} package implements two layered controllers for dynamic positioning.
 	
 	\subsection{Velocity Controller}
 	
@@ -881,15 +880,15 @@
 	
 	\begin{lstlisting}[style=bash]
 		# Full DP system (velocity + force controller)
-		ros2 launch cybership_dp dp.launch.py \
+		ros2 launch cybership_bringup dp.launch.py \
 		vessel_name:=voyager vessel_model:=voyager
 		
 		# Force controller only
-		ros2 launch cybership_dp force_controller.launch.py \
+		ros2 launch cybership_controller thrust_allocation.launch.py \
 		vessel_name:=voyager vessel_model:=voyager
 		
 		# Velocity controller only
-		ros2 launch cybership_dp velocity_controller.launch.py \
+		ros2 launch cybership_controller velocity_controller.launch.py \
 		vessel_name:=voyager vessel_model:=voyager
 	\end{lstlisting}
 	
@@ -1173,7 +1172,7 @@
 		\item Create a vessel-specific configuration directory under \texttt{cybership\_config/}.
 		\item Add a new \texttt{<model>.launch.py} in \texttt{cybership\_bringup/launch/}.
 		\item Register the model string in \texttt{cybership\_utilities/utilities.py}.
-		\item Implement force and velocity controllers in \texttt{cybership\_dp/} for the new model.
+		\item Implement force and velocity controllers in \texttt{cybership\_controller/} for the new model.
 	\end{enumerate}
 	
 	\subsection{Node Naming Convention}
@@ -1349,7 +1348,7 @@
 		# Web UI: http://192.168.1.102:8001
 		
 		## Dynamic positioning
-		ros2 launch cybership_dp dp.launch.py \
+		ros2 launch cybership_bringup dp.launch.py \
 		vessel_name:=voyager vessel_model:=voyager
 		
 		## Teleop (joysticks)

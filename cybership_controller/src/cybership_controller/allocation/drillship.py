@@ -4,8 +4,8 @@ import numpy as np
 import skadipy
 import skadipy.allocator.reference_filters
 
-from cybership_dp.force_controller_base import BaseForceControllerROS
-from cybership_dp.force_controller_base import ThrusterPublisherSpec
+from cybership_controller.allocation.base import BaseForceControllerROS
+from cybership_controller.allocation.base import ThrusterPublisherSpec
 
 
 class ForceControllerROS(BaseForceControllerROS):

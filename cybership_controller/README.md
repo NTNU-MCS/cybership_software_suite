@@ -1,2 +1,50 @@
 # Cybership Controller
 
+Guidance, control and thrust allocation for CyberShip vessels.
+
+## Levels
+
+Each level turns its input into a command for a level below it.
+
+| Level | Python module | Node | Output topic |
+|---|---|---|---|
+| Guidance | `cybership_controller.guidance` | `los_guidance_server.py` | `control/velocity/command/los` |
+| | | `straight_line_node.py`, `straight_line_i_node.py` | `control/force/command/manual` |
+| Position control | `cybership_controller.position` | `position_control_node.py` | `control/force/command/position` |
+| Velocity control | `cybership_controller.velocity` | `velocity_control_node.py` | `control/force/command/velocity` |
+| Thrust allocation | `cybership_controller.allocation` | `thrust_allocation_node.py` | `thruster/*/command` |
+
+The output topics are those set by the launch files. The `force_mux` node
+selects which force command reaches the thrust allocation, and `velocity_mux`
+does the same for velocity commands.
+
+## Controllers
+
+The controllers are plain Python classes without ROS. A guidance node either
+imports one and sends the force itself, or sends commands to a controller node.
+
+| Class | Law |
+|---|---|
+| `position.PosePIDController` | PID on pose |
+| `position.FeedbackLinearizationController` | PD on pose, cancels damping and Coriolis forces |
+| `position.BodyFramePIDController` | PID on pose in the body frame, cancels damping |
+| `velocity.RffVelocityController` | PID on velocity with reference feedforward |
+
+## Launch files
+
+`cybership_bringup` starts the complete dynamic positioning system:
+
+```bash
+ros2 launch cybership_bringup dp.launch.py vessel_name:=voyager vessel_model:=voyager
+```
+
+The parts can also be launched separately:
+
+```bash
+ros2 launch cybership_controller thrust_allocation.launch.py vessel_name:=voyager vessel_model:=voyager
+ros2 launch cybership_controller velocity_controller.launch.py vessel_name:=voyager vessel_model:=voyager
+ros2 launch cybership_controller position_controller.launch.py vessel_name:=voyager vessel_model:=voyager
+```
+
+Gains and vessel dimensions are read from
+`cybership_config/config/<vessel_model>/controller_*.yaml`.

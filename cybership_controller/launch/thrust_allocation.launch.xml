@@ -5,7 +5,7 @@
     <arg name="vessel_model" default="cybership" />
 
     <!-- Thrust allocation node -->
-    <node pkg="cybership_dp" exec="thrust_allocation_node.py" name="thrust_allocation_node"
+    <node pkg="cybership_controller" exec="thrust_allocation_node.py" name="thrust_allocation_node"
         namespace="$(var vessel_name)" output="screen" respawn="true" respawn_delay="5"
         args="--vessel-model $(var vessel_model)">
         <param name="frequency" value="20.0" />
@@ -20,8 +20,7 @@
             control/force/command
             control/force/command/manual
             control/force/command/velocity
-            control/force/command/position
-            control/force/command/los"
+            control/force/command/position"
     />
 
 </launch>

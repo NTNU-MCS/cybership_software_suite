@@ -6,7 +6,7 @@
     <let name="param" value="$(find-pkg-share cybership_config)/config/$(var vessel_model)/controller_velocity.yaml" />
 
     <!-- Velocity controller node -->
-    <node pkg="cybership_dp" exec="velocity_control_node.py" name="velocity_controller"
+    <node pkg="cybership_controller" exec="velocity_control_node.py" name="velocity_controller"
             namespace="$(var vessel_name)" output="screen" respawn="true" respawn_delay="5">
         <param from="$(var param)" />
         <remap from="control/velocity/command" to="control/velocity/command/mux" />

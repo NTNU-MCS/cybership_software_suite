@@ -85,7 +85,7 @@ def generate_launch_description():
         launch.launch_description_sources.PythonLaunchDescriptionSource(
             launch.substitutions.PathJoinSubstitution(
                 [
-                    launch_ros.substitutions.FindPackageShare("cybership_dp"),
+                    launch_ros.substitutions.FindPackageShare("cybership_bringup"),
                     "launch",
                     "dp.launch.py",
                 ]

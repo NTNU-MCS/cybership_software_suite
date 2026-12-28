@@ -5,12 +5,12 @@ publishing velocity commands
 """
 import rclpy
 
-from cybership_controller.guidance.ros_action_server import LOSGuidanceVelocityROS
+from cybership_controller.guidance.ros_action_server import LOSGuidanceROS
 
 
 def main(args=None):
     rclpy.init(args=args)
-    node = LOSGuidanceVelocityROS()
+    node = LOSGuidanceROS()
     rclpy.spin(node)
     rclpy.shutdown()
 

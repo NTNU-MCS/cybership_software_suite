@@ -9,6 +9,7 @@ This package is part of the Cybership Software Suite and provides launch files f
 - [`enterprise.launch.py`](./launch/enterprise.launch.py)
 - [`localization.launch.py`](./launch/localization.launch.py)
 - [`voyager.launch.py`](./launch/voyager.launch.py)
+- [`dp.launch.py`](./launch/dp.launch.py): thrust allocation, velocity control and position control
 
 ## Prerequisites
 

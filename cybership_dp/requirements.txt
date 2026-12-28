@@ -1,1 +1,0 @@
-skadipy @ git+https://github.com/incebellipipo/skadipy.git@v0.0.3

@@ -28,7 +28,7 @@ def generate_launch_description():
 
     node_position_controller = launch_ros.actions.Node(
         namespace=launch.substitutions.LaunchConfiguration("vessel_name"),
-        package="cybership_dp",
+        package="cybership_controller",
         executable="position_control_node.py",
         name=f"position_controller",
         parameters=[
@@ -47,7 +47,7 @@ def generate_launch_description():
 
     node_position_client_node = launch_ros.actions.Node(
         namespace=launch.substitutions.LaunchConfiguration("vessel_name"),
-        package="cybership_dp",
+        package="cybership_controller",
         executable="position_control_client_node.py",
         name=f"position_control_client",
         output="screen",

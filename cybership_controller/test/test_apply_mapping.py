@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from geometry_msgs.msg import Wrench
 
-from cybership_dp.force_controller_base import BaseForceControllerROS
+from cybership_controller.allocation.base import BaseForceControllerROS
 
 MAPPING = {"force.x": 0, "force.y": 1, "torque.z": 2}
 

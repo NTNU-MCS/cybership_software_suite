@@ -2,9 +2,7 @@
 """
 ROS2 Action Server for LOS Guidance using cybership_interfaces/LOSGuidance
 
-Provides two implementations:
-- LOSGuidanceVelocityROS: Publishes Twist velocity commands
-- LOSGuidanceForceCtrROS: Publishes Wrench force/torque commands
+Publishes velocity commands and requests zero velocity when a goal ends.
 """
 import math
 import rclpy
@@ -14,10 +12,9 @@ from rclpy.action import CancelResponse, GoalResponse
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.task import Future
 from rcl_interfaces.msg import SetParametersResult
-from abc import ABC, abstractmethod
 
 from nav_msgs.msg import Path, Odometry
-from geometry_msgs.msg import Twist, Wrench, Vector3, Point
+from geometry_msgs.msg import Twist, Vector3, Point
 from visualization_msgs.msg import Marker
 from tf_transformations import euler_from_quaternion
 
@@ -29,30 +26,21 @@ import numpy as np
 from scipy.interpolate import splev
 
 
-class BaseLOSGuidanceROS(Node, ABC):
-    """Base class for LOS Guidance ROS2 Action Server
+class LOSGuidanceROS(Node):
+    """Follows a path by sending velocity commands to the velocity controller"""
 
-    Provides common functionality for path-following guidance with different
-    control strategies (velocity vs force control).
-    """
+    def __init__(self):
+        super().__init__('los_guidance_server', namespace="cybership")
 
-    def __init__(self, node_name='los_guidance_server'):
-        super().__init__(node_name, namespace="cybership")
-
-        # Declare common parameters
         self.declare_parameter('desired_speed', 0.3)
         self.declare_parameter('lookahead', 1.4)
         self.declare_parameter('heading_gain', 1.0)
+        # Distance to the last waypoint at which the goal is reached
+        self.declare_parameter('arrival_radius', 0.3)
 
-        # Declare subclass-specific parameters
-        self._declare_control_parameters()
-
-        # Vehicle pose (base attributes)
+        # Vehicle pose
         self._position = None
         self._yaw = None
-
-        # Declare subclass-specific vehicle state
-        self._declare_vehicle_state()
 
         # Setup publishers and subscribers
         self._marker_pub = self.create_publisher(
@@ -60,8 +48,8 @@ class BaseLOSGuidanceROS(Node, ABC):
         self._odom_sub = self.create_subscription(
             Odometry, 'measurement/odom', self.odom_callback, 10)
 
-        # Setup control publisher (subclass-specific)
-        self._setup_control_publisher()
+        self._cmd_pub = self.create_publisher(
+            Twist, 'control/velocity/command/los', 10)
 
         # Action Server
         self._action_server = ActionServer(
@@ -85,21 +73,11 @@ class BaseLOSGuidanceROS(Node, ABC):
         # Allow runtime tuning of controller/guidance parameters.
         self.add_on_set_parameters_callback(self.on_parameter_update)
 
-        self.get_logger().info(f'{node_name} started')
+        self.get_logger().info('LOS Guidance Action Server started')
 
     def on_parameter_update(self, params):
-        positive_only = {
-            'desired_speed',
-            'lookahead',
-            'surge_p_gain',
-            'max_force_xy',
-            'max_torque_z',
-        }
-        non_negative = {
-            'heading_rate_gain',
-            'surge_d_gain',
-            'heading_gain',
-        }
+        positive_only = {'desired_speed', 'lookahead', 'arrival_radius'}
+        non_negative = {'heading_gain'}
 
         for param in params:
             if param.name in positive_only and float(param.value) <= 0.0:
@@ -123,28 +101,7 @@ class BaseLOSGuidanceROS(Node, ABC):
 
         return SetParametersResult(successful=True)
 
-    @abstractmethod
-    def _declare_control_parameters(self):
-        """Subclasses override to declare control-specific parameters"""
-        pass
-
-    @abstractmethod
-    def _declare_vehicle_state(self):
-        """Subclasses override to declare control-specific vehicle state attributes"""
-        pass
-
-    @abstractmethod
-    def _setup_control_publisher(self):
-        """Subclasses override to setup their control message publisher"""
-        pass
-
-    @abstractmethod
-    def _compute_and_publish_control(self, chi_d: float, vel_cmd: np.ndarray, x: float, y: float):
-        """Subclasses override to compute and publish control commands"""
-        pass
-
     def odom_callback(self, msg: Odometry):
-        """Base odometry callback that extracts position and heading"""
         # Update position and heading
         self._position = (msg.pose.pose.position.x, msg.pose.pose.position.y)
         q = msg.pose.pose.orientation
@@ -152,14 +109,6 @@ class BaseLOSGuidanceROS(Node, ABC):
         quat = [q.x, q.y, q.z, q.w]
         _, _, yaw = euler_from_quaternion(quat)
         self._yaw = yaw
-
-        # Update subclass-specific odometry data
-        self._update_odom_helper(msg)
-
-    @abstractmethod
-    def _update_odom_helper(self, msg: Odometry):
-        """Subclasses override to extract additional odometry data"""
-        pass
 
     def goal_callback(self, goal_request: LOSGuidance.Goal) -> GoalResponse:
         if len(goal_request.path.poses) < 2:
@@ -203,6 +152,7 @@ class BaseLOSGuidanceROS(Node, ABC):
         if goal_handle.is_cancel_requested:
             goal_handle.canceled()
             self.get_logger().info("LOS guidance canceled.")
+            self._cmd_pub.publish(Twist())  # stop the vessel
             self._finish_goal(success=False)
             return
 
@@ -213,8 +163,7 @@ class BaseLOSGuidanceROS(Node, ABC):
         dt = 1.0 / self.guidance_hz
         chi_d, vel_cmd, extras = self.guidance.guidance(x, y, dt=dt)
 
-        # Compute and publish control command (subclass-specific)
-        self._compute_and_publish_control(chi_d, vel_cmd, x, y)
+        self.publish_velocity_command(chi_d, vel_cmd)
 
         # Feedback
         feedback = LOSGuidance.Feedback()
@@ -227,10 +176,25 @@ class BaseLOSGuidanceROS(Node, ABC):
             extras["lookahead_point"][0], extras["lookahead_point"][1])
 
         # Check completion
-        if math.hypot(x - self.last_wp[0], y - self.last_wp[1]) < self.guidance.delta:
+        distance = math.hypot(x - self.last_wp[0], y - self.last_wp[1])
+        if distance < float(self.get_parameter('arrival_radius').value):
             goal_handle.succeed()
             self.get_logger().info("LOS guidance finished successfully.")
+            self._cmd_pub.publish(Twist())  # stop the vessel
             self._finish_goal(success=True)
+
+    def publish_velocity_command(self, chi_d: float, vel_cmd: np.ndarray):
+        twist = Twist()
+        # Forward speed along the current heading, never backwards
+        v_forward = vel_cmd[0] * \
+            math.cos(self._yaw) + vel_cmd[1] * math.sin(self._yaw)
+        twist.linear.x = max(v_forward, 0.0)
+        # Compute and normalize heading error
+        heading_error = math.atan2(
+            math.sin(chi_d - self._yaw), math.cos(chi_d - self._yaw))
+        twist.angular.z = float(
+            self.get_parameter('heading_gain').value) * heading_error
+        self._cmd_pub.publish(twist)
 
     def _finish_goal(self, success: bool):
         """Stop the guidance loop and let execute_callback return."""
@@ -369,134 +333,3 @@ class BaseLOSGuidanceROS(Node, ABC):
         end = Point(x=float(x_la), y=float(y_la), z=0.0)
         m.points = [start, end]
         self._marker_pub.publish(m)
-
-
-class LOSGuidanceVelocityROS(BaseLOSGuidanceROS):
-    """LOS Guidance implementation with velocity control (Twist messages)"""
-
-    def __init__(self):
-        super().__init__('los_guidance_server')
-
-    def _declare_control_parameters(self):
-        """Velocity control uses only heading gain"""
-        pass  # heading_gain already declared in base
-
-    def _declare_vehicle_state(self):
-        """No additional state needed for velocity control"""
-        pass
-
-    def _setup_control_publisher(self):
-        """Setup Twist publisher for velocity commands"""
-        self._cmd_pub = self.create_publisher(
-            Twist, 'control/velocity/command/los', 10)
-
-    def _update_odom_helper(self, msg: Odometry):
-        """Velocity control doesn't need linear/angular velocities"""
-        pass
-
-    def _compute_and_publish_control(self, chi_d: float, vel_cmd: np.ndarray, x: float, y: float):
-        """Compute and publish velocity command"""
-        # Get heading gain from parameters
-        k_h = float(self.get_parameter('heading_gain').value)
-
-        twist = Twist()
-        # Compute forward velocity in body frame using current heading
-        v_forward = vel_cmd[0] * \
-            math.cos(self._yaw) + vel_cmd[1] * math.sin(self._yaw)
-        # Use computed forward speed (ensuring non-negative speed)
-        twist.linear.x = max(v_forward, 0.0)
-        twist.linear.y = 0.0
-        twist.linear.z = 0.0
-        # Compute and normalize heading error
-        heading_error = math.atan2(
-            math.sin(chi_d - self._yaw), math.cos(chi_d - self._yaw))
-        twist.angular.z = k_h * heading_error
-        self._cmd_pub.publish(twist)
-
-
-class LOSGuidanceForceCtrROS(BaseLOSGuidanceROS):
-    """LOS Guidance implementation with force control (Wrench messages)"""
-
-    def __init__(self):
-        super().__init__('los_guidance_force_server')
-
-    def _declare_control_parameters(self):
-        """Force control uses additional parameters for force/torque computation"""
-        self.declare_parameter('heading_rate_gain', 0.3)
-        self.declare_parameter('surge_p_gain', 1.0)
-        self.declare_parameter('surge_d_gain', 0.2)
-        self.declare_parameter('max_force_xy', 1.0)
-        self.declare_parameter('max_torque_z', 0.2)
-
-    def _declare_vehicle_state(self):
-        """Force control needs velocity measurements"""
-        self._linear_velocity = None
-        self._angular_velocity_z = None
-
-    def _setup_control_publisher(self):
-        """Setup Wrench publisher for force commands"""
-        self._force_pub = self.create_publisher(
-            Wrench, 'control/force/command/los', 10)
-
-    def _update_odom_helper(self, msg: Odometry):
-        """Force control needs linear and angular velocities"""
-        twist = msg.twist.twist
-        self._linear_velocity = (twist.linear.x, twist.linear.y)
-        self._angular_velocity_z = twist.angular.z
-
-    def _compute_and_publish_control(self, chi_d: float, vel_cmd: np.ndarray, x: float, y: float):
-        """Compute and publish force command"""
-        wrench = self.compute_force_command(vel_cmd, chi_d)
-        self._force_pub.publish(wrench)
-
-    def compute_force_command(self, vel_cmd: np.ndarray, chi_d: float) -> Wrench:
-        """Compute force and torque command from velocity command and heading"""
-        vel_body_ref = self._world_to_body(vel_cmd, self._yaw)
-        vel_body_meas = np.array(self._linear_velocity
-                                 if self._linear_velocity is not None else (0.0, 0.0))
-
-        surge_kp = float(self.get_parameter('surge_p_gain').value)
-        surge_kd = float(self.get_parameter('surge_d_gain').value)
-
-        force_x = surge_kp * (vel_body_ref[0] - vel_body_meas[0]) - \
-            surge_kd * vel_body_meas[0]
-        # Suppress sway forces to avoid crabbing behavior
-        force_y = 0.0
-
-        max_force = float(self.get_parameter('max_force_xy').value)
-        force_x = self._saturate(force_x, max_force)
-
-        heading_error = math.atan2(
-            math.sin(chi_d - self._yaw), math.cos(chi_d - self._yaw))
-        yaw_rate = self._angular_velocity_z if self._angular_velocity_z is not None else 0.0
-        k_h = float(self.get_parameter('heading_gain').value)
-        k_hr = float(self.get_parameter('heading_rate_gain').value)
-        torque_z = k_h * heading_error - k_hr * yaw_rate
-        max_torque = float(self.get_parameter('max_torque_z').value)
-        torque_z = self._saturate(torque_z, max_torque)
-
-        wrench = Wrench()
-        wrench.force.x = float(force_x)
-        wrench.force.y = float(force_y)
-        wrench.force.z = 0.0
-        wrench.torque.x = 0.0
-        wrench.torque.y = 0.0
-        wrench.torque.z = float(torque_z)
-        return wrench
-
-    @staticmethod
-    def _world_to_body(vel_cmd: np.ndarray, yaw: float) -> np.ndarray:
-        """Convert velocity from world frame to body frame"""
-        c = math.cos(yaw)
-        s = math.sin(yaw)
-        return np.array([
-            c * vel_cmd[0] + s * vel_cmd[1],
-            -s * vel_cmd[0] + c * vel_cmd[1]
-        ])
-
-    @staticmethod
-    def _saturate(value: float, limit: float) -> float:
-        """Saturate a value to a symmetric limit [-limit, limit]"""
-        if limit <= 0.0:
-            return float(value)
-        return float(max(-limit, min(limit, value)))

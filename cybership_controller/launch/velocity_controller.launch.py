@@ -27,7 +27,7 @@ def generate_launch_description():
 
     node_velocity_controller = launch_ros.actions.Node(
         namespace=launch.substitutions.LaunchConfiguration("vessel_name"),
-        package="cybership_dp",
+        package="cybership_controller",
         executable="velocity_control_node.py",
         name=f"velocity_controller",
         parameters=[

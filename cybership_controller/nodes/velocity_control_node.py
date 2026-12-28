@@ -228,23 +228,6 @@ class VelocityControlNode(Node):
 
         self._snapshot_parameters()
 
-    def change_state_callback(self, request, response):
-        """Service callback to enable/disable the velocity controller."""
-        if request.data:
-            self.enabled = True
-            # Reset performance metrics state
-            self.start_time = None
-            self.error_window.clear()
-            self.sample_count = 0
-            self.last_metrics_time = 0.0
-            response.success = True
-            response.message = "Velocity controller enabled and reset."
-        else:
-            self.enabled = False
-            response.success = True
-            response.message = "Velocity controller disabled."
-        return response
-
     def cmd_vel_callback(self, msg: Twist):
         """
         Process incoming velocity commands.
@@ -386,6 +369,12 @@ class VelocityControlNode(Node):
         self.enabled = request.data
 
         if self.enabled:
+            # Start clean: drop what was accumulated while not in control
+            self.controller.reset()
+            self.start_time = None
+            self.error_window.clear()
+            self.sample_count = 0
+            self.last_metrics_time = 0.0
             response.message = "Velocity controller enabled"
             self.get_logger().info(response.message)
         else:

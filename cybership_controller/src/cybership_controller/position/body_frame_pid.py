@@ -16,7 +16,7 @@ import time
 import numpy as np
 
 
-class DPTrackingController:
+class BodyFramePIDController:
     r"""Body-frame PID tracking law with reference feedforward and anti-windup.
 
     .. math::
@@ -27,8 +27,8 @@ class DPTrackingController:
                         + R(\psi)^{\top}\,\ddot{\eta}_d \\
         e_1          &= R(\psi)^{\top}(\eta - \eta_d) \quad(\text{heading wrapped}),
                         \qquad e_2 = \nu - \nu_d \\
-        \dot{\xi}    &= e_1 \\
-        P &= -K_p\,e_1, \quad I = w\,(-K_i\,\xi), \quad D = -K_d\,e_2 \\
+        \dot{\xi}    &= w\,e_1 \\
+        P &= -K_p\,e_1, \quad I = -K_i\,\xi, \quad D = -K_d\,e_2 \\
         \tau &= D_{mat}\,\nu + \underbrace{(P + I + D)}_{\text{PID}} + M\,\dot{\nu}_d
         \end{aligned}
 
@@ -215,9 +215,9 @@ class DPTrackingController:
         # ---- PID terms ----
         P = -self.Kp @ e1
         Dterm = -self.Kd @ e2
-        I_full = -self.Ki @ self.xi                      # ungated integral term
+        I = -self.Ki @ self.xi                           # ungated integral term
 
-        PID = P + I_full + Dterm
+        PID = P + I + Dterm
         tau = Dmat @ nu + PID + M @ nu_d_dot
 
         # ---- per-DOF conditional-integration anti-windup ----
@@ -228,9 +228,6 @@ class DPTrackingController:
             excess = tau - np.clip(tau, self.u_min, self.u_max)
             d_u    = -self.Ki @ e1                       # effort move per integration
             self.windup_flag = np.where(excess * d_u > 0.0, 0.0, 1.0)
-
-        with np.printoptions(formatter={'float': lambda x: f"{x:+.3f}"}):
-            print(f"tau: {tau}, P: {P}, I: {I}, D: {Dterm}, windup_flag: {self.windup_flag}")
 
         # ---- advance integrator on active DOFs only ----
         if dt > 0.0:

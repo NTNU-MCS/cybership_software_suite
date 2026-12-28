@@ -142,7 +142,7 @@ Additionally, the cybership_description package can publish the URDF model via:
 ## Additional Notes
 
 Dynamic Positioning:
-The cybership_dp package provides controllers for dynamic positioning. Launch the complete DP system or individual controllers as needed.
+The cybership_controller package provides guidance, position and velocity control, and thrust allocation. Launch the complete DP system with `dp.launch.py` from cybership_bringup, or individual controllers from cybership_controller.
 
 ## Sensor Integration & Drivers
 

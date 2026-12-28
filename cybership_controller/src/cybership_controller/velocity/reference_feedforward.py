@@ -134,7 +134,7 @@ class RffVelocityController():
         self._prev_vd = np.zeros(3)
         self._int_e = np.zeros(3)
         self._prev_tau = np.zeros(3)
-        if hasattr(self, '_vd_dot_smoother'):
-            self._vd_dot_smoother.reset()
-        if hasattr(self, '_e_dot_smoother'):
-            self._e_dot_smoother.reset()
+        # update() creates the smoothers on first use
+        for name in ('_vd_dot_smoother', '_e_dot_smoother'):
+            if hasattr(self, name):
+                delattr(self, name)

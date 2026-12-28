@@ -25,12 +25,11 @@ from scipy.spatial.transform import Rotation as R
 from nav2_msgs.action import NavigateToPose
 from rclpy.action import ActionServer, GoalResponse, CancelResponse, ActionClient
 from rclpy.executors import MultiThreadedExecutor
-from cybership_tests.go_to_client import NavigateToPoseClient
 from shoeboxpy.model3dof import Shoebox
 from visualization_msgs.msg import Marker
 from std_msgs.msg import Float32MultiArray
 from std_srvs.srv import SetBool, Trigger, Empty
-from cybership_controller.position.reference_filter import ThirdOrderReferenceFilter
+from cybership_controller.position import PosePIDController, ThirdOrderReferenceFilter
 from rclpy.duration import Duration
 from tf2_ros import Buffer, TransformListener, TransformException
 import tf2_geometry_msgs
@@ -45,26 +44,6 @@ def wrap_to_pi(angle):
     Wrap an angle in radians to the interval [-pi, pi].
     """
     return (angle + math.pi) % (2 * math.pi) - math.pi
-
-
-def Rz(psi):
-    """3DOF Rotation matrix about z-axis.
-
-    Parameters
-    ----------
-    psi : float
-        Yaw angle (rad)
-
-    Returns
-    -------
-    Rz : array_like
-        3x3 rotation matrix.
-
-    """
-    return np.array(
-        [[np.cos(psi), -np.sin(psi), 0],
-         [np.sin(psi), np.cos(psi), 0], [0, 0, 1]]
-    )
 
 
 def saturate(x, z):
@@ -127,6 +106,7 @@ class PositionController(Node):
         # Initialize the 3rd order reference filter.
         # Here, we treat [x, y, yaw] as the 3D pose to be smoothed.
         self.ref_filter = None
+        self.controller = None
 
         self.start_time = None
 
@@ -188,13 +168,6 @@ class PositionController(Node):
         self.target_y = None  # target y position (meters)
         self.target_yaw = None  # target yaw (radians)
 
-        # Track integral error
-        self.integral_error_pos = np.zeros(2)
-        self.integral_error_yaw = 0.0
-
-        self.error_pos = np.zeros(2)
-        self.error_yaw = 0.0
-
         self.get_logger().info(
             "Goto Point Controller (Reference Filter Version) Initialized with parameters."
         )
@@ -254,6 +227,23 @@ class PositionController(Node):
             B=vessel_beam,
             T=vessel_draft,
         )
+
+        # Create the controller, or update it without losing its integral
+        config = dict(
+            model=self.shoebox,
+            kp_pos=self.Kp_pos,
+            ki_pos=self.Ki_pos,
+            kd_pos=self.Kd_vel,
+            kp_yaw=self.Kp_yaw,
+            ki_yaw=self.Ki_yaw,
+            kd_yaw=self.Kd_yaw,
+            max_integral_pos=self.max_integral_error_pos,
+            max_integral_yaw=self.max_integral_error_yaw,
+        )
+        if self.controller is None:
+            self.controller = PosePIDController(**config)
+        else:
+            self.controller.configure(**config)
 
         # Get performance metrics parameters
         self.window_size = self.get_parameter('metrics.window_size').value
@@ -499,9 +489,6 @@ class PositionController(Node):
                 finally:
                     self.active_goal_handle = None
                     self.goal_within_tolerance_since = None
-                    # Mark large errors to avoid lingering metrics effects
-                    self.error_pos = np.array([np.inf, np.inf])
-                    self.error_yaw = np.inf
         else:
             self.goal_within_tolerance_since = None
 
@@ -548,66 +535,21 @@ class PositionController(Node):
         # Retrieve filtered outputs: desired pose, velocity, and acceleration.
         desired_pose = self.ref_filter.eta_d  # [x, y, yaw]
         desired_vel = self.ref_filter.eta_d_dot  # velocity
-        # acceleration (feedforward term)
-        desired_acc = self.ref_filter.eta_d_ddot
 
-        # Compute errors (position and yaw) between the filtered desired state and current state.
-        error_pos = np.array(
-            [desired_pose[0] - current_x, desired_pose[1] - current_y])
-        error_yaw = wrap_to_pi(desired_pose[2] - current_yaw)
-
-        self.error_pos = error_pos
-        self.error_yaw = error_yaw
-
-        # Compute velocity errors
-        current_vel = np.array([current_vx, current_vy])
-        error_vel = np.array(
-            [desired_vel[0] - current_vx, desired_vel[1] - current_vy])
-        error_yaw_rate = desired_vel[2] - current_yaw_rate
-
-        acc = self.shoebox.M_eff @ self.ref_filter.get_nu_d()
-
-        self.integral_error_pos += error_pos * self.dt
-        self.integral_error_yaw += error_yaw * self.dt
-
-        # Apply saturation to the integral error
-        self.integral_error_pos = np.clip(
-            self.integral_error_pos, -self.max_integral_error_pos, self.max_integral_error_pos)
-        self.integral_error_yaw = np.clip(
-            self.integral_error_yaw, -self.max_integral_error_yaw, self.max_integral_error_yaw)
-
-        # Compute control commands.
-        # For position, we use feedforward desired acceleration plus a PID correction.
-        world_x = (
-            acc[0]
-            + self.Kp_pos * error_pos[0]
-            + self.Kd_vel * error_vel[0]
-            + self.Ki_pos * self.integral_error_pos[0]
+        control_x, control_y, control_yaw = self.controller.compute_tau(
+            eta=np.array([current_x, current_y, current_yaw]),
+            nu=np.array([current_vx, current_vy, current_yaw_rate]),
+            eta_d=desired_pose,
+            eta_d_dot=desired_vel,
+            nu_d=self.ref_filter.get_nu_d(),
+            dt=self.dt,
         )
-        world_y = (
-            acc[1]
-            + self.Kp_pos * error_pos[1]
-            + self.Kd_vel * error_vel[1]
-            + self.Ki_pos * self.integral_error_pos[1]
-        )
-        world_yaw = (
-            acc[2]
-            + self.Kp_yaw * error_yaw
-            + self.Kd_yaw * error_yaw_rate
-            + self.Ki_yaw * self.integral_error_yaw
-        )
+        error_pos, error_yaw = self.controller.error[:2], self.controller.error[2]
+        error_vel = self.controller.error_rate[:2]
 
         # Process and publish performance metrics
         self.process_performance_metrics(
             desired_pose, desired_vel, error_pos, error_vel, error_yaw)
-
-        control_x, control_y, control_yaw = Rz(
-            current_yaw).T @ np.array([world_x, world_y, world_yaw])
-
-        # Optionally apply saturation.
-        # control_x = saturate(control_x, self.saturation_pos)
-        # control_y = saturate(control_y, self.saturation_pos)
-        # control_yaw = saturate(control_yaw, self.saturation_yaw)
 
         wrench_msg = Wrench()
 
@@ -647,10 +589,7 @@ class PositionController(Node):
             self.error_yaw_window.clear()
             self.sample_count = 0
             self.last_metrics_time = 0.0
-            self.integral_error_pos = np.zeros(2)
-            self.integral_error_yaw = 0.0
-            self.error_pos = np.zeros(2)
-            self.error_yaw = 0.0
+            self.controller.reset()
             self.ref_filter = None
 
             response.success = True

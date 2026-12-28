@@ -2,7 +2,7 @@
 """
 Straight-line maneuvering guidance + model-based DP tracking controller.
 
-Wraps StraightLineGuidance and DPTrackingController into a ROS 2 node.
+Wraps StraightLineGuidance and BodyFramePIDController into a ROS 2 node.
 
 Interfaces
 ----------
@@ -55,7 +55,7 @@ from tf_transformations import euler_from_quaternion
 from shoeboxpy.model3dof import Shoebox
 
 from cybership_controller.guidance.straight_line import StraightLineGuidance
-from cybership_controller.position.tracking_controller import DPTrackingController
+from cybership_controller.position import BodyFramePIDController
 
 class StraightLineGuidanceNode(Node):
 
@@ -95,7 +95,7 @@ class StraightLineGuidanceNode(Node):
             k=self.get_parameter('guidance.k').value,
         )
         freq = self.get_parameter('control.frequency').value
-        self.controller = DPTrackingController(
+        self.controller = BodyFramePIDController(
             model=self._build_model(),
             Kp=np.diag(self.get_parameter('control.kp').value),
             Kd=np.diag(self.get_parameter('control.kd').value),
@@ -293,7 +293,7 @@ class StraightLineGuidanceNode(Node):
         eta = self.controller.eta_signal
         e_x   = float(eta[0] - eta_d[0])
         e_y   = float(eta[1] - eta_d[1])
-        e_psi = float(DPTrackingController.wrap(eta[2] - eta_d[2]))
+        e_psi = float(BodyFramePIDController.wrap(eta[2] - eta_d[2]))
         self._pub_tracking_error.publish(Vector3(x=e_x, y=e_y, z=e_psi))
 
         # ---- live status ----

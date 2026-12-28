@@ -12,7 +12,7 @@ def generate_launch_description():
 
     node_thrust_allocation = launch_ros.actions.Node(
         namespace=launch.substitutions.LaunchConfiguration("vessel_name"),
-        package="cybership_dp",
+        package="cybership_controller",
         executable="thrust_allocation_node.py",
         name=f"thrust_allocation_node",
         parameters=[
@@ -52,7 +52,6 @@ def generate_launch_description():
             "control/force/command/manual",        # Input topic to listen to
             "control/force/command/velocity",      # Input topic to listen to
             "control/force/command/position",      # Input topic to listen to
-            "control/force/command/los",           # Input topic to listen to
         ],
         output="screen",
         respawn=True,

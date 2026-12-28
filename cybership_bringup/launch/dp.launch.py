@@ -16,7 +16,7 @@ def generate_launch_description():
         launch.launch_description_sources.PythonLaunchDescriptionSource(
             launch.substitutions.PathJoinSubstitution(
                 [
-                    launch_ros.substitutions.FindPackageShare("cybership_dp"),
+                    launch_ros.substitutions.FindPackageShare("cybership_controller"),
                     "launch",
                     "thrust_allocation.launch.py",
                 ]
@@ -32,7 +32,7 @@ def generate_launch_description():
         launch.launch_description_sources.PythonLaunchDescriptionSource(
             launch.substitutions.PathJoinSubstitution(
                 [
-                    launch_ros.substitutions.FindPackageShare("cybership_dp"),
+                    launch_ros.substitutions.FindPackageShare("cybership_controller"),
                     "launch",
                     "velocity_controller.launch.py",
                 ]
@@ -48,7 +48,7 @@ def generate_launch_description():
         launch.launch_description_sources.PythonLaunchDescriptionSource(
             launch.substitutions.PathJoinSubstitution(
                 [
-                    launch_ros.substitutions.FindPackageShare("cybership_dp"),
+                    launch_ros.substitutions.FindPackageShare("cybership_controller"),
                     "launch",
                     "position_controller.launch.py",
                 ]
