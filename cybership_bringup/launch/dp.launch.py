@@ -73,8 +73,14 @@ def generate_launch_description():
     )
     ld.add_action(service_call_switch_mux)
 
-    ld.add_action(include_force_controller)
-    ld.add_action(include_velocity_controller)
-    ld.add_action(include_position_controller)
+    # Give each include its own scope. The controller launch files declare the
+    # same "param" argument, and without a scope the first default is reused by
+    # the next one, so both controllers would load the same config file.
+    for include in (
+        include_force_controller,
+        include_velocity_controller,
+        include_position_controller,
+    ):
+        ld.add_action(launch.actions.GroupAction([include], scoped=True))
 
     return ld
