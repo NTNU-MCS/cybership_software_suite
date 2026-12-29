@@ -9,7 +9,7 @@
 # ---------------------------------------------------------------------------
 """Follows velocity commands with the RffVelocityController.
 
-The parameters are described in params/velocity_controller.yaml.
+While inactive it ignores commands. The parameters are described in params/velocity_controller.yaml.
 """
 import numpy as np
 import rclpy
@@ -34,13 +34,8 @@ class VelocityControlNode(ControllerNode):
         super().__init__("velocity_control_node", velocity_controller)
 
         self.controller = None
-        self.nu = np.zeros(3)  # Measured velocity [u, v, r]
+        self.nu = None  # Measured velocity [u, v, r]
         self.nu_cmd = np.zeros(3)  # Commanded velocity [u, v, r]
-
-        self.create_subscription(
-            Twist, "control/velocity/command", self.command_callback, 10)
-        self.create_subscription(
-            Odometry, "measurement/odom", self.odom_callback, 1)
 
         self.debug_reference_pub = self.create_publisher(
             Twist, "control/velocity/debug/reference_velocity", 10)
@@ -50,6 +45,14 @@ class VelocityControlNode(ControllerNode):
             self, "control/velocity/debug/performance_metrics", "Velocity tracking error")
 
         self.start()
+
+    def create_inputs(self) -> list:
+        return [
+            self.create_subscription(
+                Twist, "control/velocity/command", self.command_callback, 10),
+            self.create_subscription(
+                Odometry, "measurement/odom", self.odom_callback, 1),
+        ]
 
     def configure(self) -> None:
         vessel = Shoebox(
@@ -80,6 +83,8 @@ class VelocityControlNode(ControllerNode):
     def reset(self) -> None:
         self.controller.reset()
         self.metrics.reset()
+        self.nu = None
+        self.nu_cmd = np.zeros(3)
 
     def command_callback(self, msg: Twist) -> None:
         self.nu_cmd = np.array([msg.linear.x, msg.linear.y, msg.angular.z])
@@ -89,6 +94,9 @@ class VelocityControlNode(ControllerNode):
         self.nu = np.array([twist.linear.x, twist.linear.y, twist.angular.z])
 
     def compute_tau(self):
+        if self.nu is None:
+            return None  # No odometry yet
+
         error = self.nu_cmd - self.nu
         if self.debug_reference_pub.get_subscription_count() > 0:
             self.debug_reference_pub.publish(_twist(self.nu_cmd))

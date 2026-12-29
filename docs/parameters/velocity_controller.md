@@ -4,6 +4,7 @@ Default Config
 ```yaml
 velocity_controller:
   ros__parameters:
+    autostart: true
     control:
       d_gain:
         surge: 0.0
@@ -45,6 +46,15 @@ Time step of the control loop (s)
 *Additional Constraints:*
 
 
+
+## autostart
+
+Configure and activate the lifecycle node at startup
+
+
+* Type: `bool`
+
+* Default Value: true
 
 ## vessel.length
 

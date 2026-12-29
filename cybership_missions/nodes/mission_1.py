@@ -5,7 +5,8 @@
 import rclpy
 import rclpy.client
 from rclpy.node import Node
-from std_srvs.srv import SetBool
+from lifecycle_msgs.msg import Transition
+from lifecycle_msgs.srv import ChangeState
 from topic_tools_interfaces.srv import MuxSelect, MuxAdd
 from geometry_msgs.msg import PoseStamped, Twist, Wrench
 from std_msgs.msg import Bool
@@ -56,10 +57,10 @@ class ActionRunner(Node):
             self, NavigateToPose, TOPIC_POSE_GOAL)
 
         self.pose_enable_client = self.create_client(
-            SetBool, SERVICE_POSE_ENABLE)
+            ChangeState, SERVICE_POSE_ENABLE)
 
         self.vel_enable_client = self.create_client(
-            SetBool, SERVICE_VEL_ENABLE)
+            ChangeState, SERVICE_VEL_ENABLE)
 
         self.vel_pub = self.create_publisher(Twist, TOPIC_VELOCITY_COMMAND, 10)
         self.force_pub = self.create_publisher(
@@ -372,21 +373,23 @@ class ActionRunner(Node):
 
     def set_enable(self, client: rclpy.client.Client, enable: bool) -> None:
         """
-        Enable or disable a controller via SetBool service.
+        Activate or deactivate a controller, which is a lifecycle node.
 
         Args:
-            client (rclpy.client.Client): Service client for SetBool.
+            client (rclpy.client.Client): Client of its change_state service.
             enable (bool): True to enable, False to disable.
         """
         self.get_logger().info(f"Setting {client} enable={enable}")
-        req = SetBool.Request()
-        req.data = enable
+        req = ChangeState.Request()
+        req.transition.id = (
+            Transition.TRANSITION_ACTIVATE if enable else Transition.TRANSITION_DEACTIVATE)
         future = client.call_async(req)
         rclpy.spin_until_future_complete(self, future)
         if future.result().success:
             self.get_logger().info(f'Service {client} set enable={enable}')
         else:
-            self.get_logger().error(f'Failed to set {client} enable={enable}')
+            # Refused when the controller already is in that state
+            self.get_logger().debug(f'No change of {client} for enable={enable}')
 
     def _pose_feedback_callback(self, feedback_msg: Any) -> None:
         """

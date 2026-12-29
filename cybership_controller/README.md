@@ -17,6 +17,15 @@ The output topics are those set by the launch files. The `force_mux` node
 selects which force command reaches the thrust allocation, and `velocity_mux`
 does the same for velocity commands.
 
+Position and velocity control and thrust allocation are lifecycle nodes, active
+from the start. An inactive controller does not listen or compute, so it uses no
+CPU. When activated, it starts from a clean state:
+
+```bash
+ros2 lifecycle get /voyager/velocity_controller
+ros2 lifecycle set /voyager/velocity_controller deactivate
+```
+
 ## Controllers
 
 The controllers are plain Python classes without ROS, so guidance nodes can

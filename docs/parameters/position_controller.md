@@ -4,6 +4,7 @@ Default Config
 ```yaml
 position_controller:
   ros__parameters:
+    autostart: true
     control:
       d_gain:
         vel: ''
@@ -50,6 +51,15 @@ Time step of the control loop (s)
 *Additional Constraints:*
 
 
+
+## autostart
+
+Configure and activate the lifecycle node at startup
+
+
+* Type: `bool`
+
+* Default Value: true
 
 ## vessel.length
 

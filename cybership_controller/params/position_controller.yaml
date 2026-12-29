@@ -4,6 +4,10 @@ position_controller:
     default_value: 0.05
     description: "Time step of the control loop (s)"
     validation: {gt<>: [0.0]}
+  autostart:
+    type: bool
+    default_value: true
+    description: "Configure and activate the lifecycle node at startup"
   vessel:
     length: {type: double, description: "Length of the vessel in the controller's model (m)", validation: {gt<>: [0.0]}}
     beam: {type: double, description: "Width of the vessel in the controller's model (m)", validation: {gt<>: [0.0]}}

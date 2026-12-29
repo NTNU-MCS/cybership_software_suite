@@ -4,7 +4,8 @@
 import rclpy
 import rclpy.client
 from rclpy.node import Node
-from std_srvs.srv import SetBool
+from lifecycle_msgs.msg import Transition
+from lifecycle_msgs.srv import ChangeState
 from topic_tools_interfaces.srv import MuxSelect, MuxAdd
 from geometry_msgs.msg import PoseStamped, Twist, Wrench
 from std_msgs.msg import Bool
@@ -103,9 +104,9 @@ class ActionRunner(Node):
         # Action client for pose navigation (relative to node namespace)
         self.pose_action_client = ActionClient(self, NavigateToPose, TOPIC_POSE_GOAL)
 
-        self.pose_enable_client = self.create_client(SetBool, SERVICE_POSE_ENABLE)
+        self.pose_enable_client = self.create_client(ChangeState, SERVICE_POSE_ENABLE)
 
-        self.vel_enable_client = self.create_client(SetBool, SERVICE_VEL_ENABLE)
+        self.vel_enable_client = self.create_client(ChangeState, SERVICE_VEL_ENABLE)
 
         self.rng = np.random.default_rng()
 
@@ -554,15 +555,16 @@ class ActionRunner(Node):
 
     def set_enable(self, client: rclpy.client.Client, enable: bool) -> None:
         """
-        Enable or disable a controller via SetBool service.
+        Activate or deactivate a controller, which is a lifecycle node.
 
         Args:
-            client (rclpy.client.Client): Service client for SetBool.
+            client (rclpy.client.Client): Client of its change_state service.
             enable (bool): True to enable, False to disable.
         """
-        req = SetBool.Request()
-        req.data = enable
-        result = self._call_service_sync(client, req, timeout_s=5.0, desc="SetBool")
+        req = ChangeState.Request()
+        req.transition.id = (
+            Transition.TRANSITION_ACTIVATE if enable else Transition.TRANSITION_DEACTIVATE)
+        result = self._call_service_sync(client, req, timeout_s=5.0, desc="ChangeState")
         if result.success:
             self._throttled_log(
                 f"set_enable::{id(client)}::{enable}",
@@ -570,7 +572,8 @@ class ActionRunner(Node):
                 lambda: f"Controller enable set to {enable}",
             )
         else:
-            self.get_logger().error(f"Failed to set controller enable={enable}")
+            # Refused when the controller already is in that state
+            self.get_logger().debug(f"No change of controller for enable={enable}")
 
     def _run_timed_loop(
         self,

@@ -12,8 +12,9 @@
 # ---------------------------------------------------------------------------
 """Moves to and holds a pose with the PosePIDController.
 
-Goals arrive through the navigate_to_pose action. The parameters are described
-in params/position_controller.yaml.
+Goals arrive through the navigate_to_pose action, and are refused while the
+node is inactive. When activated it holds the vessel where it is. The parameters
+are described in params/position_controller.yaml.
 """
 import math
 
@@ -44,14 +45,12 @@ class PositionControlNode(ControllerNode):
         self.controller = None
         self.ref_filter = None  # Created at the vessel's pose, from odometry
         self.latest_odom = None
+        self._first_odom = None  # Future, done when there is odometry
         self.target = None  # [x, y, yaw]
 
         self._goal_handle = None
         self._goal_done = None
         self._within_tolerance_since = None
-
-        self.tf_buffer = Buffer()
-        self.tf_listener = TransformListener(self.tf_buffer, self)
 
         self.debug_pose_pub = self.create_publisher(
             PoseStamped, "control/pose/debug/reference_pose", 10)
@@ -66,20 +65,28 @@ class PositionControlNode(ControllerNode):
             "Position tracking error (meters)")
         self.marker_pub = self.create_publisher(Marker, "visualization_marker", 10)
 
-        self.create_subscription(
-            Odometry, "measurement/odom", self.odom_callback, 10)
         self._action_server = ActionServer(
             self,
             NavigateToPose,
             "navigate_to_pose",
             execute_callback=self.execute_callback,
-            goal_callback=lambda _: GoalResponse.ACCEPT,
+            goal_callback=self.goal_callback,
             cancel_callback=lambda _: CancelResponse.ACCEPT,
         )
 
         self.start()
 
     # ---- controller ----
+
+    def create_inputs(self) -> list:
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
+        return [
+            self.create_subscription(
+                Odometry, "measurement/odom", self.odom_callback, 10),
+            self.tf_listener.tf_sub,
+            self.tf_listener.tf_static_sub,
+        ]
 
     def configure(self) -> None:
         control = self.params.control
@@ -118,14 +125,20 @@ class PositionControlNode(ControllerNode):
     def reset(self) -> None:
         self.controller.reset()
         self.metrics.reset()
-        self.ref_filter = None  # Start again from where the vessel is
+        # Start again from where the vessel is
+        self.latest_odom = None
+        self._first_odom = Future()
+        self.ref_filter = None
+        self.target = None
 
-    def disabled(self) -> None:
+    def deactivated(self) -> None:
+        self._stop_waiting(self._first_odom)
         if self._goal_handle is not None:
             self._finish_goal("canceled" if self._goal_handle.is_cancel_requested else "abort")
 
     def odom_callback(self, msg: Odometry) -> None:
         self.latest_odom = msg
+        self._stop_waiting(self._first_odom)
         if self.ref_filter is None:
             eta = self._measured_pose()
             self._create_filter(eta)
@@ -164,6 +177,12 @@ class PositionControlNode(ControllerNode):
 
     # ---- goals ----
 
+    def goal_callback(self, _) -> GoalResponse:
+        if self.active:
+            return GoalResponse.ACCEPT
+        self.get_logger().warning("Goal refused, the position controller is not active")
+        return GoalResponse.REJECT
+
     async def execute_callback(self, goal_handle):
         """Take on a goal and wait until it is finished.
 
@@ -171,8 +190,8 @@ class PositionControlNode(ControllerNode):
         the goal when this callback returns, so it waits without blocking.
         """
         pose = goal_handle.request.pose
-        if self.latest_odom is None:
-            self.get_logger().error("Goal rejected, there is no odometry yet")
+        if not await self._has_odometry(timeout=2.0):
+            self.get_logger().error("Goal aborted, there is no odometry")
             goal_handle.abort()
             return NavigateToPose.Result()
 
@@ -206,6 +225,20 @@ class PositionControlNode(ControllerNode):
         self._goal_done = done = Future()
         await done
         return NavigateToPose.Result()
+
+    async def _has_odometry(self, timeout: float) -> bool:
+        """Wait for the first odometry; a goal can arrive right after activation."""
+        if self.latest_odom is None:
+            first_odom = self._first_odom
+            timer = self.create_timer(timeout, lambda: self._stop_waiting(first_odom))
+            await first_odom
+            self.destroy_timer(timer)
+        return self.active and self.latest_odom is not None
+
+    @staticmethod
+    def _stop_waiting(future: Future) -> None:
+        if not future.done():
+            future.set_result(None)
 
     def _finish_goal(self, outcome: str) -> None:
         """End the goal; ``outcome`` is succeed, abort or canceled."""

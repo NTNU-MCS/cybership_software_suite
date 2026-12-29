@@ -14,6 +14,7 @@ from cybership_controller.allocation.thrusters import (
     build_allocator,
     fill_wrench,
 )
+from cybership_controller.lifecycle import refuse_invalid_transitions
 from cybership_controller.thrust_allocation_parameters import thrust_allocation
 
 
@@ -21,6 +22,7 @@ class ThrustAllocationNode(LifecycleNode):
 
     def __init__(self):
         super().__init__("thrust_allocation_node")
+        refuse_invalid_transitions(self)
 
         self._param_listener = thrust_allocation.ParamListener(self)
 

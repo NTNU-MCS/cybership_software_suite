@@ -4,30 +4,33 @@ from collections import deque
 
 import numpy as np
 from geometry_msgs.msg import Wrench
+from rclpy.lifecycle import LifecycleNode, TransitionCallbackReturn
 from rclpy.node import Node
-from std_srvs.srv import SetBool
 
 from cybership_interfaces.msg import PerformanceMetrics
 
+from .lifecycle import refuse_invalid_transitions
 
-class ControllerNode(Node, ABC):
-    """Runs a controller periodically and publishes the force it computes.
 
-    Parameter changes take effect at the next step. The change_state service
-    turns the controller on, starting from a clean state, or off.
+class ControllerNode(LifecycleNode, ABC):
+    """Lifecycle node that runs a controller and publishes the force it computes.
+
+    While active, it listens to its inputs and runs the control loop. While
+    inactive it does neither, and uses no CPU. Each activation starts from a
+    clean state. Parameter changes take effect at the next step.
     """
 
     def __init__(self, name: str, parameters):
         """Create the node; ``parameters`` is a generated parameter class."""
         super().__init__(name)
+        refuse_invalid_transitions(self)
         self._param_listener = parameters.ParamListener(self)
         self.params = self._param_listener.get_params()
-        self.enabled = True
+        self.active = False
         self._control_timer = None
+        self._inputs = []
 
         self._force_pub = self.create_publisher(Wrench, "control/force/command", 10)
-        self.create_service(
-            SetBool, f"{self.get_name()}/change_state", self._change_state_callback)
 
     @abstractmethod
     def configure(self) -> None:
@@ -35,25 +38,67 @@ class ControllerNode(Node, ABC):
 
     @abstractmethod
     def reset(self) -> None:
-        """Forget everything accumulated while running."""
+        """Forget everything accumulated while running, also measurements."""
+
+    @abstractmethod
+    def create_inputs(self) -> list:
+        """Subscribe to the inputs and return the subscriptions."""
 
     @abstractmethod
     def compute_tau(self):
         """Return the body-frame force ``[Fx, Fy, Mz]``, or None for no command."""
 
-    def disabled(self) -> None:
-        """Called after the controller has been turned off."""
+    def deactivated(self) -> None:
+        """Called after the controller has been deactivated."""
 
     def start(self) -> None:
-        """Start the control loop; call when the subclass is ready."""
+        """Activate the controller if ``autostart`` is set; call when the subclass is ready."""
+        if self.params.autostart:
+            self.trigger_configure()
+            self.trigger_activate()
+
+    # ---- lifecycle ----
+
+    def on_configure(self, state) -> TransitionCallbackReturn:
+        self.params = self._param_listener.get_params()
         self.configure()
+        return TransitionCallbackReturn.SUCCESS
+
+    def on_activate(self, state) -> TransitionCallbackReturn:
+        self.params = self._param_listener.get_params()
+        self.configure()
+        self.reset()
+        self._inputs = self.create_inputs()
         self._control_timer = self.create_timer(self.params.dt, self._step)
+        self.active = True
+        self.get_logger().info("Active")
+        return TransitionCallbackReturn.SUCCESS
+
+    def on_deactivate(self, state) -> TransitionCallbackReturn:
+        self._stop()
+        self.get_logger().info("Inactive")
+        return TransitionCallbackReturn.SUCCESS
+
+    def on_shutdown(self, state) -> TransitionCallbackReturn:
+        if self.active:
+            self._stop()
+        return TransitionCallbackReturn.SUCCESS
+
+    def _stop(self) -> None:
+        self.active = False
+        self.destroy_timer(self._control_timer)
+        self._control_timer = None
+        for subscription in self._inputs:
+            self.destroy_subscription(subscription)
+        self._inputs = []
+        self._publish_force((0.0, 0.0, 0.0))
+        self.deactivated()
+
+    # ---- control loop ----
 
     def _step(self) -> None:
         if self._param_listener.is_old(self.params):
             self._update_parameters()
-        if not self.enabled:
-            return
         tau = self.compute_tau()
         if tau is not None:
             self._publish_force(tau)
@@ -71,18 +116,6 @@ class ControllerNode(Node, ABC):
         msg = Wrench()
         msg.force.x, msg.force.y, msg.torque.z = (float(value) for value in tau)
         self._force_pub.publish(msg)
-
-    def _change_state_callback(self, request, response):
-        self.enabled = request.data
-        if self.enabled:
-            self.reset()
-        else:
-            self._publish_force((0.0, 0.0, 0.0))
-            self.disabled()
-        response.success = True
-        response.message = f"Controller {'enabled' if self.enabled else 'disabled'}"
-        self.get_logger().info(response.message)
-        return response
 
 
 class ErrorMetrics:
