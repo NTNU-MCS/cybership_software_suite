@@ -105,8 +105,7 @@ function clearStates() {
     selectedTopic = null;
     controllerOf = null;
     showControllers([], "");
-    showBadge(el("allocStateBadge"), null);
-    showPanel("allocPanel", null);
+    showAllocation(null);
     odometry = null;
     showCovariance();
 }
@@ -117,11 +116,13 @@ let selectedTopic = null; // Force topic that drives the vessel
 let controllerOf = null; // Force topic -> controller node, from the controller selector
 let updating = false;
 
+const ALLOCATION_NODE = "thrust_allocation_node";
+
 const DESCRIPTIONS = {
     "control/force/command/position": "Position control",
     "control/force/command/velocity": "Velocity control",
-    "control/force/command/manual": "Straight-line guidance",
-    "control/force/command": "Joystick",
+    "control/force/command": "Direct force 1 (joystick)",
+    "control/force/command/manual": "Direct force 2 (line guidance)",
 };
 
 async function updateStates() {
@@ -130,10 +131,9 @@ async function updateStates() {
     const asked = vessel;
     try {
         const [allocation, controllers] = await Promise.allSettled([
-            lifecycleState(allocationNode()), findControllers()]);
+            lifecycleState(inVessel(ALLOCATION_NODE)), findControllers()]);
         if (asked !== vessel) return;
-        showBadge(el("allocStateBadge"), allocation.value ?? null);
-        showPanel("allocPanel", allocation.value && allocation.value === "active");
+        showAllocation(allocation.value ?? null);
         if (controllers.status === "fulfilled") showControllers(controllers.value, "");
         else {
             controllerOf = null;
@@ -180,47 +180,60 @@ async function findControllers() {
     return rows.sort((a, b) => place(a) - place(b));
 }
 
+/** One line of the list: name, topic, state and a button. */
+function controlRow(name, detail, state, { inUse = false, button, danger = false, disabled = false }, action) {
+    const row = document.createElement("tr");
+    if (inUse) row.className = "in-use";
+    row.insertCell().append(name);
+    const topic = document.createElement("code");
+    topic.textContent = detail;
+    row.insertCell().append(topic);
+    const stateCell = row.insertCell();
+    if (state !== undefined) {
+        const badge = document.createElement("span");
+        showBadge(badge, state);
+        stateCell.append(badge);
+    }
+    row.insertCell().append(inUse ? "In use" : "");
+    const press = document.createElement("button");
+    press.textContent = button;
+    press.disabled = disabled;
+    if (danger) press.className = "btn-danger";
+    press.onclick = () => report("controllerResult", "…", action);
+    row.insertCell().append(press);
+    return row;
+}
+
 function showControllers(rows, message) {
     el("controllerMessage").textContent = message;
     el("controllers").replaceChildren(...rows.map(({ topic, controller, state }) => {
+        const name = DESCRIPTIONS[topic] ?? "Other force";
         const inUse = topic === selectedTopic;
-        const row = document.createElement("tr");
-        if (inUse) row.className = "in-use";
-
-        const name = row.insertCell();
-        name.append(DESCRIPTIONS[topic] ?? topic);
-        const detail = document.createElement("div");
-        detail.className = "muted topic-note";
-        detail.textContent = topic;
-        name.append(detail);
-
-        const stateCell = row.insertCell();
-        if (controller) {
-            const badge = document.createElement("span");
-            showBadge(badge, state);
-            stateCell.append(badge);
-        } else {
-            stateCell.append("–");
-        }
-
-        row.insertCell().append(inUse ? "In use" : "");
-
-        const button = document.createElement("button");
         if (inUse && state === "active") {
-            button.textContent = "Stop";
-            button.className = "btn-danger";
-            button.onclick = () => report("controllerResult", "Stopping…", async () => {
+            return controlRow(name, topic, state, { inUse, button: "Stop", danger: true }, async () => {
                 await deactivate(inVessel(controller));
-                return `${DESCRIPTIONS[topic] ?? topic} stopped, nothing drives the vessel`;
+                return `${name} stopped, nothing drives the vessel`;
             });
-        } else {
-            button.textContent = "Use";
-            button.disabled = inUse && !controller;
-            button.onclick = () => report("controllerResult", "Switching…", () => use(topic));
         }
-        row.insertCell().append(button);
-        return row;
+        return controlRow(name, topic, state,
+            { inUse, button: "Use", disabled: inUse && !controller }, () => use(topic));
     }));
+}
+
+/** Thrust allocation passes the force on to the thrusters, whichever is in use. */
+function showAllocation(state) {
+    const node = inVessel(ALLOCATION_NODE);
+    el("allocation").replaceChildren(state === "active"
+        ? controlRow("Thrust allocation", "thruster/*/command", state,
+            { button: "Stop", danger: true }, async () => {
+                await deactivate(node);
+                return "Thrust allocation stopped, no force reaches the thrusters";
+            })
+        : controlRow("Thrust allocation", "thruster/*/command", state,
+            { button: "Start", disabled: state === null }, async () => {
+                await activate(node);
+                return "Thrust allocation started";
+            }));
 }
 
 async function use(topic) {
@@ -257,18 +270,8 @@ onClick("velChoose", "velResult", "Selecting…", async () => {
     return `Velocity commands from ${topic}`;
 });
 
-// ---------------- Thrusters and thrust allocation ----------------
+// ---------------- Thrusters ----------------
 
-const allocationNode = () => inVessel(el("allocNode").value.trim() || "thrust_allocation_node");
-
-onClick("allocActivate", "allocResult", "Activating…", async () => {
-    await activate(allocationNode());
-    return "Thrust allocation activated";
-});
-onClick("allocDeactivate", "allocResult", "Deactivating…", async () => {
-    await deactivate(allocationNode());
-    return "Thrust allocation deactivated";
-});
 onClick("thrActivate", "thrResult", "Activating…", async () => {
     await call(inVessel("thruster/enable"), "std_srvs/srv/Empty");
     return "Thrusters activated";

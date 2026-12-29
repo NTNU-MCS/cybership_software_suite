@@ -160,23 +160,17 @@ button:disabled {
 .controllers {
     width: 100%;
     border-collapse: collapse;
-    margin: 0.6rem 0;
+    margin: 0.5rem 0;
+    font-size: 0.92rem;
 }
 
-.controllers th {
-    text-align: left;
-    font-size: 0.85rem;
-    color: var(--muted);
-}
-
-.controllers th,
 .controllers td {
-    padding: 0.5rem 0.6rem;
+    padding: 0.2rem 0.5rem;
     border-bottom: 1px solid #d7e6f8;
 }
 
 .controllers td:first-child,
-.controllers td:nth-child(3) {
+.controllers td:nth-child(4) {
     font-weight: 600;
 }
 
@@ -184,21 +178,32 @@ button:disabled {
     text-align: right;
 }
 
-.controllers button {
-    min-width: 5rem;
+.controllers code {
+    color: var(--muted);
+    font-size: 0.8rem;
 }
 
-.controllers .topic-note {
-    font-weight: 400;
+.controllers button {
+    min-width: 4.2rem;
+    padding: 0.15rem 0.6rem;
+    box-shadow: none;
+}
+
+.controllers .lifecycle-state {
+    padding: 0.05rem 0.55rem;
+    font-size: 0.78rem;
 }
 
 .controllers .in-use {
     background: #e4f7ec;
 }
 
+#allocation td {
+    border-top: 2px solid #b0c4dc;
+}
+
 .btn-danger,
-#thrDeactivate,
-#allocDeactivate {
+#thrDeactivate {
     background: linear-gradient(180deg, #e36f65, var(--danger));
     border-color: rgba(209, 84, 74, 0.24);
     box-shadow: 0 6px 14px rgba(209, 84, 74, 0.18);
@@ -258,12 +263,6 @@ input[type="number"] {
     margin-top: 0.35rem;
 }
 
-.propulsion-grid {
-    display: flex;
-    gap: 0.8rem;
-    flex-wrap: wrap;
-}
-
 .panel-unknown {
     background: #f2f4f8;
     border-color: #d8dde6;
@@ -282,13 +281,6 @@ input[type="number"] {
 .mini-title {
     font-weight: 700;
     margin-bottom: 0.2rem;
-}
-
-.alloc-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.6rem;
-    align-items: center;
 }
 
 .compact-grid {
@@ -626,6 +618,10 @@ input[type="checkbox"] {
 }
 
 @media (max-width: 760px) {
+    .controllers code {
+        display: none;
+    }
+
     .app {
         padding: 1rem;
         border-radius: 14px;
@@ -637,8 +633,7 @@ input[type="checkbox"] {
 
     select,
     input#url,
-    input#ns,
-    input#allocNode {
+    input#ns {
         width: 100% !important;
         min-width: 100%;
     }

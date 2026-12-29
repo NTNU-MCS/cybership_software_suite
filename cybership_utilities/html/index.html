@@ -25,54 +25,26 @@
 </fieldset>
 
 <fieldset class="panel-card">
-    <legend>Controllers</legend>
-    <div class="muted">One of these drives the vessel. <b>Use</b> activates the controller, switches to its force and deactivates the others.</div>
+    <legend>Control</legend>
+    <div class="muted topic-note">One force drives the vessel. <b>Use</b> selects it in the force multiplexer, activates its controller and deactivates the others. To command the vessel yourself, publish a <code>geometry_msgs/Wrench</code> on a direct force and use it. To command the thrusters one by one, stop the thrust allocation.</div>
     <table class="controllers">
-        <thead><tr><th>Controller</th><th>State</th><th></th><th></th></tr></thead>
         <tbody id="controllers"></tbody>
+        <tbody id="allocation"></tbody>
     </table>
     <div id="controllerMessage" class="muted"></div>
     <div id="controllerResult" class="muted"></div>
-    <div class="row">
+    <div class="row row--compact">
         <label for="velSelect">Velocity command</label>
         <select id="velSelect"></select>
         <button id="velChoose">Select</button>
         <button id="velList" class="btn-secondary">Refresh</button>
         <span id="velResult" class="muted"></span>
     </div>
-    <div class="muted topic-note">Where velocity control gets its command from.</div>
-</fieldset>
-
-<fieldset class="panel-card">
-    <legend>Propulsion Control</legend>
-    <div class="propulsion-grid">
-        <section class="panel-card panel-card--soft">
-            <div class="mini-title">Thrusters</div>
-            <div class="muted">Enable/disable the thruster system on the physical platform (if your setup exposes these Empty services). In simulation this is usually unavailable or has no effect.</div>
-            <div class="row">
-                <button id="thrActivate">Activate</button>
-                <button id="thrDeactivate">Deactivate</button>
-                <span id="thrResult" class="muted"></span>
-            </div>
-            <div class="muted">Calls <code>&lt;ns&gt;/thruster/enable</code> and <code>&lt;ns&gt;/thruster/disable</code> (std_srvs/Empty)</div>
-        </section>
-        <section id="allocPanel" class="panel-card panel-card--soft panel-unknown">
-            <div class="mini-title">Thrust Allocation (Lifecycle)</div>
-            <div class="muted">While it is inactive, no controller can move the vessel.</div>
-            <div class="row">
-                <label>Node</label>
-                <input id="allocNode" placeholder="thrust_allocation_node" value="thrust_allocation_node" style="width: 24rem" />
-                <span id="allocStateBadge" class="lifecycle-state lifecycle-state-unknown">unknown</span>
-            </div>
-            <div class="row">
-                <div class="alloc-actions">
-                    <button id="allocActivate">Activate</button>
-                    <button id="allocDeactivate">Deactivate</button>
-                </div>
-                <span id="allocResult" class="muted"></span>
-            </div>
-            <div class="muted">Calls <code>&lt;ns&gt;/&lt;node&gt;/get_state</code> and <code>&lt;ns&gt;/&lt;node&gt;/change_state</code> (lifecycle_msgs)</div>
-        </section>
+    <div class="row row--compact" title="Calls thruster/enable and thruster/disable. Not available in simulation">
+        <label>Thrusters</label>
+        <button id="thrActivate">Activate</button>
+        <button id="thrDeactivate">Deactivate</button>
+        <span id="thrResult" class="muted"></span>
     </div>
 </fieldset>
 
@@ -169,7 +141,7 @@
 
     <section class="panel-card panel-card--soft">
         <div class="mini-title">Straight Line Guidance</div>
-        <div class="muted">Set the line, and then choose <b>Use</b> for straight-line guidance under Controllers.</div>
+        <div class="muted">Set the line, and then choose <b>Use</b> for direct force 2 under Control.</div>
         <div class="guidance-grid">
 
             <!-- Waypoints -->
