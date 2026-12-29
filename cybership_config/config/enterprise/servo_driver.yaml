@@ -1,6 +1,7 @@
 /**:
   ros__parameters:
     frequency: 50.0
+    command_timeout: 0.5  # Channels go to their center without commands for this long (s)
     channels:
       bow_thruster:
         pwm_topic: /enterprise/hardware/servo/bow_thruster/pwm

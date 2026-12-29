@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """Lifecycle node that turns a body-frame force into thruster commands.
 
+When no force arrives for command_timeout, all thrusters are commanded to zero,
+so that the vessel does not go on with the last force of a sender that stopped.
+
 The parameters are described in params/thrust_allocation.yaml. Changes to them
 take effect the next time the node is configured.
 """
+import time
+
 import numpy as np
 import rclpy
 from geometry_msgs.msg import Wrench
@@ -28,7 +33,7 @@ class ThrustAllocationNode(LifecycleNode):
 
         self.actuators = []
         self.allocator = None
-        self.tau_cmd = np.zeros((6, 1), dtype=np.float32)
+        self._clear_command()
 
         self._timer = None
         self._force_sub = None
@@ -52,7 +57,12 @@ class ThrustAllocationNode(LifecycleNode):
         ]
         return TransitionCallbackReturn.SUCCESS
 
+    def _clear_command(self) -> None:
+        self.tau_cmd = np.zeros((6, 1), dtype=np.float32)
+        self._last_command = None  # Time of the last force, None if there is none to follow
+
     def on_activate(self, state) -> TransitionCallbackReturn:
+        self._clear_command()
         self._timer = self.create_timer(
             1.0 / self.params.frequency, self.timer_callback)
         return TransitionCallbackReturn.SUCCESS
@@ -81,6 +91,7 @@ class ThrustAllocationNode(LifecycleNode):
             self._timer = None
 
     def force_callback(self, msg: Wrench) -> None:
+        self._last_command = time.monotonic()
         self.tau_cmd = np.array(
             [
                 msg.force.x, msg.force.y, msg.force.z,
@@ -90,6 +101,17 @@ class ThrustAllocationNode(LifecycleNode):
         ).reshape((6, 1))
 
     def timer_callback(self) -> None:
+        if (self._last_command is not None
+                and time.monotonic() - self._last_command > self.params.command_timeout):
+            self.get_logger().warning(
+                f"No force for {self.params.command_timeout} s, stopping the thrusters")
+            self._clear_command()
+        if self._last_command is None:
+            # Not allocated: thrusters could still work against each other
+            for pub in self._pubs:
+                pub.publish(Wrench())
+            return
+
         try:
             self.allocator.allocate(tau=self.tau_cmd)
         except Exception as exc:

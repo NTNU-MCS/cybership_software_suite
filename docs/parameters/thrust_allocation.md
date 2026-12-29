@@ -10,6 +10,7 @@ thrust_allocation:
       rho: 1.0
       type: ''
     autostart: true
+    command_timeout: 0.5
     frequency: 20.0
     layout:
       <thrusters>:
@@ -34,6 +35,22 @@ Rate at which thruster commands are published (Hz)
 * Type: `double`
 
 * Default Value: 20.0
+
+*Constraints:*
+ - greater than 0.0
+
+*Additional Constraints:*
+
+
+
+## command_timeout
+
+All thrusters are commanded to zero when no force arrives for this long, so forces must be sent faster than 2 Hz by default (s)
+
+
+* Type: `double`
+
+* Default Value: 0.5
 
 *Constraints:*
  - greater than 0.0

@@ -32,6 +32,11 @@ simulator:
     draft: {type: double, description: "Draft of the hull (m)", read_only: true, validation: {gt<>: [0.0]}}
     gm_phi: {type: double, default_value: 0.02, description: "Metacentric height in roll (m)", read_only: true}
     gm_theta: {type: double, default_value: 0.02, description: "Metacentric height in pitch (m)", read_only: true}
+  command_timeout:
+    type: double
+    default_value: 0.5
+    description: "A thruster stops when it gets no command for this long, as on the real vessels (s)"
+    validation: {gt<>: [0.0]}
   thrusters:
     type: string_array
     description: "Names of the thrusters on the vessel. Each needs an entry in layout, and listens to thruster/<name>/command"

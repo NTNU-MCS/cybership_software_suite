@@ -3,6 +3,7 @@
 
 The parameters are described in params/simulator.yaml.
 """
+import time
 from functools import partial
 
 import rclpy
@@ -52,6 +53,7 @@ class SimulatorNode(Node):
         self._transform_msg.header = self._odom_msg.header
         self._transform_msg.child_frame_id = self._odom_msg.child_frame_id
 
+        self._last_command = {}  # Time of the last command of each running thruster
         self._issued_pubs = {}
         for name in params.thrusters:
             self._issued_pubs[name] = self.create_publisher(
@@ -69,6 +71,21 @@ class SimulatorNode(Node):
         return f"{prefix}/{link}" if prefix else link
 
     def command_callback(self, name: str, msg: Wrench) -> None:
+        self._last_command[name] = time.monotonic()
+        self._apply_command(name, msg)
+
+    def stop_silent_thrusters(self) -> None:
+        """Stop the thrusters that no longer get commands."""
+        oldest = time.monotonic() - self.params.command_timeout
+        for name, last in list(self._last_command.items()):
+            if last < oldest:
+                self.get_logger().warning(
+                    f"No command for thruster {name} for {self.params.command_timeout} s, "
+                    "stopping it")
+                del self._last_command[name]
+                self._apply_command(name, Wrench())
+
+    def _apply_command(self, name: str, msg: Wrench) -> None:
         if self._param_listener.is_old(self.params):
             self.params = self._param_listener.get_params()
         thruster = self.vessel.thrusters[name]
@@ -87,6 +104,7 @@ class SimulatorNode(Node):
         return response
 
     def step(self) -> None:
+        self.stop_silent_thrusters()
         self.vessel.step(self.dt)
         self.sim_time += self.dt
         self.publish_clock()

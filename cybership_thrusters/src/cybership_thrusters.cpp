@@ -1,5 +1,35 @@
 #include "cybership_thrusters/cybership_thrusters.hpp"
 
+void ThrusterBase::f_start_watchdog()
+{
+    double timeout;
+    m_node->get_parameter_or<double>("thrusters." + m_name + ".safety_timeout", timeout, m_safety_timeout.count());
+    m_safety_timeout = std::chrono::duration<double>(timeout);
+    m_last_cmd_time = Clock::now();
+    m_watchdog_timer = m_node->create_wall_timer(
+        std::chrono::milliseconds(100), std::bind(&ThrusterBase::f_watchdog_check, this));
+}
+
+void ThrusterBase::f_command_arrived()
+{
+    m_last_cmd_time = Clock::now();
+    m_has_command = true;
+}
+
+void ThrusterBase::f_watchdog_check()
+{
+    if (Clock::now() - m_last_cmd_time <= m_safety_timeout) {
+        return;
+    }
+    if (m_has_command) {
+        RCLCPP_WARN(m_node->get_logger(), "No command for thruster %s for %.1f s, stopping it",
+            m_name.c_str(), m_safety_timeout.count());
+        m_has_command = false;
+    }
+    // Repeated, so that the motor drivers get commands too
+    f_publish_zero();
+}
+
 CybershipThruster::CybershipThruster() :
         rclcpp::Node("cybership_thruster",
         rclcpp::NodeOptions()

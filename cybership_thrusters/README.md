@@ -80,8 +80,8 @@ The ROS2 parameters for configuring each thruster are defined under the `thruste
 
 ## Safety Watchdog
 
-- All thruster controllers implement a safety watchdog. If no command message is received on the configured `force_topic` for more than `2.0` seconds, the thruster automatically publishes zero commands on its output topics (e.g., `signal`, `rpm`, `angle`, `arm_x`, `arm_y`).
-- The timeout is configurable per thruster via `thrusters.<name>.safety_timeout` (seconds). Default: `2.0`.
+- A thruster stops when no command arrives on its `force_topic` for `0.5` seconds: it then publishes zero on its output topics (e.g., `signal`, `rpm`, `angle`, `arm_x`, `arm_y`) until there is a new command. Send commands faster than 2 Hz, preferably at 10 Hz or more.
+- The timeout is configurable per thruster via `thrusters.<name>.safety_timeout` (seconds). Default: `0.5`.
 
 Example YAML:
 
@@ -93,12 +93,12 @@ thrusters:
     signal_topic: "/thruster1/signal"
     force_max: 5.0
     force_min: -5.0
-    safety_timeout: 2.0   # seconds
+    safety_timeout: 0.5   # seconds
 ```
 
 Behavior notes:
 - When a thruster is disabled via service, it immediately publishes zero commands as well.
-- The watchdog runs at 10 Hz and only publishes when a timeout occurs.
+- The watchdog runs at 10 Hz, so a thruster stops within 0.6 seconds.
 
 ## Usage
 

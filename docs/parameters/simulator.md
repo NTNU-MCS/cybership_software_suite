@@ -5,6 +5,7 @@ Default Config
 simulator:
   ros__parameters:
     body_frame_id: base_link_ned
+    command_timeout: 0.5
     dt: 0.01
     hull:
       beam: ''
@@ -201,6 +202,22 @@ Metacentric height in pitch (m)
 
 * Default Value: 0.02
 * Read only: True
+
+## command_timeout
+
+A thruster stops when it gets no command for this long, as on the real vessels (s)
+
+
+* Type: `double`
+
+* Default Value: 0.5
+
+*Constraints:*
+ - greater than 0.0
+
+*Additional Constraints:*
+
+
 
 ## thrusters
 

@@ -85,6 +85,8 @@ class ActionRunner(Node):
         self.experiment_enabled: bool = False
         self._last_force: Optional[Wrench] = None
         self.create_timer(0.05, self._experiment_publisher)
+        self._held_force: Optional[Wrench] = None
+        self.create_timer(0.1, self._repeat_force)
 
         # Default abort lands back at origin after timeout
         self.default_abort_action = {
@@ -308,6 +310,15 @@ class ActionRunner(Node):
             rclpy.spin_once(self, timeout_sec=0.1)
             time.sleep(0.5)
         self.get_logger().info("Initial odometry data received.")
+
+    def _repeat_force(self) -> None:
+        """Keep sending the force of a force action.
+
+        The thrusters stop when no force arrives for half a second, which is
+        less than the time between the samples of an action.
+        """
+        if self._held_force is not None:
+            self.force_pub.publish(self._held_force)
 
     def _experiment_publisher(self) -> None:
         """
@@ -693,6 +704,7 @@ class ActionRunner(Node):
             # record last force for experiment publishing
             self._last_force = msg
             self.force_pub.publish(msg)
+            self._held_force = msg
 
             if self.current_odom:
                 pos = self.current_odom.pose.pose.position
@@ -736,7 +748,10 @@ class ActionRunner(Node):
 
         # Handle experiment flag without resolving other parameters
         self.experiment_enabled = bool(params.get("experiment", False))
-        runner(**params)
+        try:
+            runner(**params)
+        finally:
+            self._held_force = None
 
         # Disable experiment after action completes
         self.experiment_enabled = False

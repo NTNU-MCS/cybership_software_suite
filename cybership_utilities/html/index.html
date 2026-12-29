@@ -26,7 +26,7 @@
 
 <fieldset class="panel-card">
     <legend>Control</legend>
-    <div class="muted topic-note">One force drives the vessel. <b>Use</b> selects it in the force multiplexer, activates its controller and deactivates the others. To command the vessel yourself, publish a <code>geometry_msgs/Wrench</code> on a direct force and use it. To command the thrusters one by one, stop the thrust allocation.</div>
+    <div class="muted topic-note">One force drives the vessel. <b>Use</b> selects it in the force multiplexer, activates its controller and deactivates the others. To command the vessel yourself, publish a <code>geometry_msgs/Wrench</code> on a direct force and use it. Keep sending it, at 10 Hz for example: the thrusters stop after 0.5 s without commands. To command the thrusters one by one, stop the thrust allocation.</div>
     <table class="controllers">
         <tbody id="controllers"></tbody>
         <tbody id="allocation"></tbody>

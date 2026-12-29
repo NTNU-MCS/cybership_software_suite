@@ -1,6 +1,7 @@
 /**:
   ros__parameters:
     frequency: 40.0
+    command_timeout: 0.5  # Channels go to their center without commands for this long (s)
     channels:
       # Tunnel thruster
       esc_0:

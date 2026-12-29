@@ -37,6 +37,19 @@ Do not call `force_mux/select` directly: the controller may be inactive.
 
 A controller launched on its own is active from the start.
 
+## Commands must keep coming
+
+Every level stops when the one above it goes silent for 0.5 s, so send commands
+faster than 2 Hz, preferably at 10 Hz or more:
+
+| Level | When no command arrives | Parameter |
+|---|---|---|
+| Thrust allocation | Commands zero to all thrusters | `command_timeout` |
+| Simulated thrusters | Stop | `command_timeout` of the simulator |
+| Real thrusters | Stop | `safety_timeout` in `cybership_thrusters` |
+
+This does not notice a sender that keeps repeating an old command.
+
 ## Controllers
 
 The controllers are plain Python classes without ROS, so guidance nodes can

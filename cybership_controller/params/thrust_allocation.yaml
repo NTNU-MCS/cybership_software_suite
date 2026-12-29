@@ -4,6 +4,11 @@ thrust_allocation:
     default_value: 20.0
     description: "Rate at which thruster commands are published (Hz)"
     validation: {gt<>: [0.0]}
+  command_timeout:
+    type: double
+    default_value: 0.5
+    description: "All thrusters are commanded to zero when no force arrives for this long, so forces must be sent faster than 2 Hz by default (s)"
+    validation: {gt<>: [0.0]}
   autostart:
     type: bool
     default_value: true

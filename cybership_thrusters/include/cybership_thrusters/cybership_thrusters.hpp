@@ -26,8 +26,35 @@ protected:
 
     std::string m_name;
 
+    // Commands the thruster to stop
+    virtual void f_publish_zero() = 0;
+
+    // Starts the safety watchdog, which stops the thruster when no command
+    // arrives for safety_timeout. Call when the publishers exist.
+    void f_start_watchdog();
+
+    // Tells the watchdog that a command arrived
+    void f_command_arrived();
+
+private:
+
+    // Not the ROS time, which can stand still or jump
+    using Clock = std::chrono::steady_clock;
+
+    rclcpp::TimerBase::SharedPtr m_watchdog_timer;
+
+    Clock::time_point m_last_cmd_time;
+
+    std::chrono::duration<double> m_safety_timeout{0.5};
+
+    bool m_has_command = false;
+
+    void f_watchdog_check();
+
 public:
     ThrusterBase(rclcpp::Node::SharedPtr node, std::string name) : m_node(node), m_name(name) {}
+
+    virtual ~ThrusterBase() = default;
 
 };
 
@@ -102,12 +129,7 @@ class VoithSchneider : public ThrusterBase {
 
     void f_force_callback(const geometry_msgs::msg::Wrench::SharedPtr msg);
 
-    // Safety watchdog
-    rclcpp::TimerBase::SharedPtr m_watchdog_timer;
-    rclcpp::Time m_last_cmd_time;
-    double m_safety_timeout_sec = 2.0;
-    void f_watchdog_check();
-    void f_publish_zero();
+    void f_publish_zero() override;
 
 public:
     VoithSchneider(rclcpp::Node::SharedPtr node, std::string thruster_name);
@@ -145,12 +167,7 @@ class Fixed : public ThrusterBase {
 
     void f_force_callback(const geometry_msgs::msg::Wrench::SharedPtr msg);
 
-    // Safety watchdog
-    rclcpp::TimerBase::SharedPtr m_watchdog_timer;
-    rclcpp::Time m_last_cmd_time;
-    double m_safety_timeout_sec = 2.0;
-    void f_watchdog_check();
-    void f_publish_zero();
+    void f_publish_zero() override;
 
     rclcpp::Service<std_srvs::srv::Empty>::SharedPtr m_enable_service;
 
@@ -214,12 +231,7 @@ class Azimuth : public ThrusterBase {
 
     void f_force_callback(const geometry_msgs::msg::Wrench::SharedPtr msg);
 
-    // Safety watchdog
-    rclcpp::TimerBase::SharedPtr m_watchdog_timer;
-    rclcpp::Time m_last_cmd_time;
-    double m_safety_timeout_sec = 2.0;
-    void f_watchdog_check();
-    void f_publish_zero();
+    void f_publish_zero() override;
 
 public:
     Azimuth(rclcpp::Node::SharedPtr node, std::string thruster_name);
