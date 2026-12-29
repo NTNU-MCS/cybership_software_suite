@@ -13,7 +13,8 @@
 """Moves to and holds a pose with the PosePIDController.
 
 Goals arrive through the navigate_to_pose action, and are refused while the
-node is inactive. When activated it holds the vessel where it is. The parameters
+node is inactive. When it is activated, and when a goal is canceled, it holds
+the vessel where it is. A new goal replaces the previous one. The parameters
 are described in params/position_controller.yaml.
 """
 import math
@@ -247,11 +248,22 @@ class PositionControlNode(ControllerNode):
         self._goal_handle = None
         self._goal_done.set_result(None)
 
+    def _hold(self, eta: np.ndarray) -> None:
+        """Hold a pose, without going on with the motion towards the last goal."""
+        self.controller.reset()  # The integral would keep pushing in the old direction
+        self.target = eta
+        self._create_filter(eta)
+        pose = PoseStamped()
+        pose.header = self.latest_odom.header
+        pose.pose = self.latest_odom.pose.pose
+        self.publish_target_marker(pose)
+
     def check_goal_progress(self, eta: np.ndarray) -> None:
         if self._goal_handle is None:
             return
         if self._goal_handle.is_cancel_requested:
             self._finish_goal("canceled")
+            self._hold(eta)
             return
 
         distance = float(np.linalg.norm(self.target[:2] - eta[:2]))

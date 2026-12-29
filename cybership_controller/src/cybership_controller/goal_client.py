@@ -14,19 +14,13 @@ class NavigateToPoseClient(Node):
         self._action_client = ActionClient(self, NavigateToPose, 'navigate_to_pose')
         # Subscribe to the /goal_pose topic
         self.create_subscription(PoseStamped, '/goal_pose', self.goal_pose_callback, 10)
-        # Variable to hold the current goal handle
         self.marker_pub = self.create_publisher(Marker, "visualization_marker", 10)
-
-        self._goal_handle = None
 
     def goal_pose_callback(self, msg: PoseStamped):
         self.get_logger().info('Received new goal pose message.')
 
-        # If there's an active goal, cancel it
-        if self._goal_handle is not None:
-            cancel_future = self._goal_handle.cancel_goal_async()
-            cancel_future.add_done_callback(lambda fut: self.get_logger().info('Cancelled current goal.'))
-            self._goal_handle = None
+        # The previous goal is not canceled, because the vessel would stop first.
+        # The controller replaces it with the new one.
 
         # Wait for the action server to be available before sending a goal
         if not self._action_client.wait_for_server(timeout_sec=1.0):
@@ -47,7 +41,6 @@ class NavigateToPoseClient(Node):
             self.get_logger().info('Goal rejected by the action server.')
             return
         self.get_logger().info('Goal accepted, waiting for result...')
-        self._goal_handle = goal_handle
         result_future = goal_handle.get_result_async()
         result_future.add_done_callback(self.get_result_callback)
 
@@ -59,4 +52,3 @@ class NavigateToPoseClient(Node):
     def get_result_callback(self, future):
         result = future.result().result
         self.get_logger().info(f'Action result: {result}')
-        self._goal_handle = None
