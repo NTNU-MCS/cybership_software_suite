@@ -36,6 +36,7 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_config test/test_config.py)
   ament_add_pytest_test(test_fill_wrench test/test_fill_wrench.py)
+  ament_add_pytest_test(test_pose_pid test/test_pose_pid.py)
   ament_add_pytest_test(test_reference_filter test/test_reference_filter.py)
 endif()
 

@@ -2,18 +2,36 @@ import numpy as np
 
 from cybership_controller.utils import wrap_to_pi
 
+from .reference_filter import Rz
+
 
 class PosePIDController:
     r"""World-frame PID on pose with reference feedforward.
 
     .. math::
 
-        \tau = R(\psi)^{\top} \left( M \nu_d + K_p e + K_d \dot{e}
-               + K_i \textstyle\int e \right)
+        \tau = R(\psi)^{\top} \left( K_p e + K_i \textstyle\int e + K_d \dot{e} \right)
+               + M \dot{\nu}_d + D \nu_d
 
-    x and y share their gains; yaw has its own.
+    with the errors in the world frame,
 
-    :param model: Vessel model exposing ``M_eff``.
+    .. math::
+
+        e = \eta_d - \eta, \qquad \dot{e} = \dot{\eta}_d - R(\psi) \nu,
+
+    and the reference velocity and acceleration in the body frame,
+
+    .. math::
+
+        \nu_d = R(\psi)^{\top} \dot{\eta}_d, \qquad
+        \dot{\nu}_d = R(\psi)^{\top} \ddot{\eta}_d + \dot{R}(\psi)^{\top} \dot{\eta}_d .
+
+    The feedforward is the force that moves the model along the reference, without
+    the small Coriolis force. The integral is in the world frame, because a current
+    or wind has a constant direction there. x and y share their gains; yaw has its
+    own.
+
+    :param model: Vessel model exposing ``M_eff`` and ``D``.
     """
 
     def __init__(self, model, kp_pos, ki_pos, kd_pos, kp_yaw, ki_yaw, kd_yaw,
@@ -26,6 +44,7 @@ class PosePIDController:
                   max_integral_pos, max_integral_yaw):
         """Change the vessel model, gains and limits; keeps the integral."""
         self.M = model.M_eff
+        self.D = model.D
         self.Kp = np.array([kp_pos, kp_pos, kp_yaw], dtype=float)
         self.Ki = np.array([ki_pos, ki_pos, ki_yaw], dtype=float)
         self.Kd = np.array([kd_pos, kd_pos, kd_yaw], dtype=float)
@@ -37,28 +56,32 @@ class PosePIDController:
         self.error = np.zeros(3)
         self.error_rate = np.zeros(3)
 
-    def compute_tau(self, eta, nu, eta_d, eta_d_dot, nu_d, dt):
+    def compute_tau(self, eta, nu, eta_d, eta_d_dot, eta_d_ddot, dt):
         """Return the body-frame force ``[Fx, Fy, Mz]``.
 
         :param eta: Measured pose ``[x, y, psi]``.
         :param nu: Measured body velocity ``[u, v, r]``.
         :param eta_d: Reference pose.
         :param eta_d_dot: Reference velocity in the world frame.
-        :param nu_d: Reference velocity in the body frame.
+        :param eta_d_ddot: Reference acceleration in the world frame.
         :param dt: Time step in seconds.
         """
+        eta_d_dot = np.asarray(eta_d_dot, dtype=float)
+        to_world = Rz(eta[2])
+        to_body = to_world.T
+
         self.error = np.asarray(eta_d, dtype=float) - eta
         self.error[2] = wrap_to_pi(self.error[2])
-        # FIXME: subtracts a body-frame velocity from a world-frame reference,
-        # which is only correct near zero heading.
-        self.error_rate = np.asarray(eta_d_dot, dtype=float) - nu
+        self.error_rate = eta_d_dot - to_world @ nu
 
         self.integral = np.clip(self.integral + self.error * dt,
                                 -self.max_integral, self.max_integral)
 
-        tau_world = (self.M @ nu_d + self.Kp * self.error
-                     + self.Kd * self.error_rate + self.Ki * self.integral)
-        c, s = np.cos(eta[2]), np.sin(eta[2])
-        return np.array([c * tau_world[0] + s * tau_world[1],
-                         -s * tau_world[0] + c * tau_world[1],
-                         tau_world[2]])
+        feedback = to_body @ (self.Kp * self.error + self.Ki * self.integral
+                              + self.Kd * self.error_rate)
+
+        nu_d = to_body @ eta_d_dot
+        # The second term is the derivative of to_body: the reference turns when
+        # it is seen from a turning vessel
+        nu_d_dot = to_body @ eta_d_ddot + nu[2] * np.array([nu_d[1], -nu_d[0], 0.0])
+        return feedback + self.M @ nu_d_dot + self.D @ nu_d

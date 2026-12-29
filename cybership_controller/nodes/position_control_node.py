@@ -169,7 +169,7 @@ class PositionControlNode(ControllerNode):
             nu=nu,
             eta_d=self.ref_filter.eta_d,
             eta_d_dot=self.ref_filter.eta_d_dot,
-            nu_d=self.ref_filter.get_nu_d(),
+            eta_d_ddot=self.ref_filter.eta_d_ddot,
             dt=self.params.dt,
         )
         self.publish_debug()

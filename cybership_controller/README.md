@@ -71,7 +71,7 @@ import them too.
 
 | Class | Law |
 |---|---|
-| `position.PosePIDController` | PID on pose |
+| `position.PosePIDController` | PID on pose with feedforward of acceleration and drag |
 | `position.FeedbackLinearizationController` | PD on pose, cancels damping and Coriolis forces |
 | `position.BodyFramePIDController` | PID on pose in the body frame, cancels damping |
 | `velocity.RffVelocityController` | PID on velocity with reference feedforward |
