@@ -1,6 +1,6 @@
 import {
-    activate, call, connect, deactivate, getStringArrays, lifecycleState, ros, sendGoal,
-    setParameters, subscribe, unsubscribeAll,
+    TRANSITIONS, call, changeState, connect, lifecycleState, ros, sendGoal, setParameters,
+    subscribe, unsubscribeAll,
 } from "./ros.js";
 
 const ROSBRIDGE_PORT = 9090;
@@ -27,7 +27,7 @@ function onClick(buttonId, resultId, busyText, action) {
 
 async function report(resultId, busyText, action) {
     // Only the latest result, older ones may no longer be true
-    ["controllerResult", "forceResult", "velResult"].forEach((id) => { el(id).textContent = ""; });
+    ["nodeResult", "forceResult", "velResult"].forEach((id) => { el(id).textContent = ""; });
     const show = (text) => { if (resultId) el(resultId).textContent = text; };
     show(busyText);
     try {
@@ -94,63 +94,36 @@ function selectVessel() {
 
     log(`Vessel: ${vessel}`);
     subscribe(inVessel("measurement/odom"), "nav_msgs/msg/Odometry", showOdometry, POSE_UPDATE_MS);
-    subscribe(inVessel("controller_selector/selected"), "std_msgs/msg/String", (msg) => {
-        selectedTopic = msg.data;
-        updateStates();
-    });
     subscribeStraightLine();
     updateStates();
 }
 
 function clearStates() {
-    selectedTopic = null;
-    controllerOf = null;
-    showControllers([], "");
-    showAllocation(null);
-    showMux("force");
-    showMux("vel");
+    nodeStates = {};
+    showNodes([], "");
+    MUXES.forEach((mux) => { mux.chosen = null; showMux(mux, [], null); });
     odometry = null;
     showCovariance();
 }
 
 // ---------------- States, updated every second ----------------
 
-let selectedTopic = null; // Force topic that drives the vessel
-let controllerOf = null; // Force topic -> controller node, from the controller selector
 let updating = false;
-
-const ALLOCATION_NODE = "thrust_allocation_node";
-
-const POSITION = "control/force/command/position";
-const VELOCITY = "control/force/command/velocity";
-const TELEOP = "control/force/command/teleop";
-const MANUAL = "control/force/command/manual";
-const NAMES = {
-    [POSITION]: "Position control",
-    [VELOCITY]: "Velocity control",
-    [TELEOP]: "Teleop",
-    [MANUAL]: "Manual",
-};
-const nameOf = (topic) => NAMES[topic] ?? topic;
 
 async function updateStates() {
     if (updating || !vessel || !ros.isConnected || document.hidden) return;
     updating = true;
     const asked = vessel;
+    const ifStill = (show) => (value) => { if (asked === vessel) show(value); };
     try {
-        const [allocation, controllers, forces, velocities] = await Promise.allSettled([
-            lifecycleState(inVessel(ALLOCATION_NODE)), findControllers(),
-            muxTopics("force_mux"), muxTopics("velocity_mux")]);
-        if (asked !== vessel) return;
-        showAllocation(allocation.value ?? null);
-        showMux("force", forces.value);
-        showMux("vel", velocities.value);
-        if (controllers.status === "fulfilled") showControllers(controllers.value,
-            selectedTopic === "" ? "The force multiplexer was switched to a topic without a sender." : "");
-        else {
-            controllerOf = null;
-            showControllers([], "The controller_selector was not found. Is dp.launch.py running?");
-        }
+        await Promise.all([
+            findNodes().then(
+                ifStill((nodes) => showNodes(nodes, nodes.length ? "" : "No lifecycle nodes found.")),
+                ifStill((error) => showNodes([], `Cannot list the nodes: ${error.message}`))),
+            ...MUXES.map((mux) => findMux(mux).then(
+                ifStill(({ topics, current }) => showMux(mux, topics, current)),
+                ifStill(() => showMux(mux, [], null)))),
+        ]);
     } finally {
         updating = false;
     }
@@ -158,10 +131,12 @@ async function updateStates() {
 setInterval(updateStates, STATE_UPDATE_MS);
 setInterval(() => { if (ros.isConnected && !vessel) findVessels(); }, 3000);
 
-function showBadge(badge, state) {
-    const kind = state === "active" ? "active" : state ? "deactive" : "unknown";
-    badge.className = `lifecycle-state lifecycle-state-${kind}`;
-    badge.textContent = state ?? "unknown";
+/** Show something new in an element. Leaves it alone otherwise, so clicks are not lost. */
+function update(element, content, build) {
+    const key = JSON.stringify(content);
+    if (element.dataset.shown === key) return;
+    element.dataset.shown = key;
+    element.replaceChildren(...build());
 }
 
 /** Colour a panel: good true or false, or null when unknown. */
@@ -170,153 +145,148 @@ function showPanel(id, good) {
     el(id).classList.add(good == null ? "panel-unknown" : good ? "panel-good" : "panel-bad");
 }
 
-// ---------------- Controllers ----------------
+// ---------------- Lifecycle nodes ----------------
 
-async function findControllers() {
-    if (!controllerOf) {
-        const [controllers, topics] = await getStringArrays(
-            inVessel("controller_selector"), ["controllers", "topics"]);
-        controllerOf = Object.fromEntries(topics.map((topic, i) => [topic, controllers[i]]));
-    }
-    // Also what is in use now, if it is something else
-    const topics = new Set([...Object.keys(controllerOf), TELEOP, MANUAL]);
-    if (selectedTopic) topics.add(selectedTopic);
-    return Promise.all([...topics].map(async (topic) => {
-        const controller = controllerOf[topic];
-        const state = controller
-            ? await lifecycleState(inVessel(controller)).catch(() => null) : undefined;
-        return { topic, controller, state };
-    }));
+// Shown first, in this order. Other lifecycle nodes of the vessel follow.
+const KNOWN_NODES = {
+    position_controller: "Position control",
+    velocity_controller: "Velocity control",
+    thrust_allocation_node: "Thrust allocation",
+};
+let nodeStates = {}; // Node -> state
+
+async function findNodes() {
+    const { services } = await call("/rosapi/services_for_type",
+        "rosapi_msgs/srv/ServicesForType", { type: "lifecycle_msgs/srv/GetState" });
+    const found = services.filter((name) => name.startsWith(`${vessel}/`))
+        .map((name) => relative(name).replace(/\/get_state$/, "")).sort();
+    const known = Object.keys(KNOWN_NODES);
+    const nodes = [...known.filter((node) => found.includes(node)),
+        ...found.filter((node) => !known.includes(node))];
+    return Promise.all(nodes.map(async (node) => (
+        { node, state: await lifecycleState(inVessel(node), 1500).catch(() => "no answer") })));
 }
 
-/** One line of the list. Without a node there is no state, and without use it cannot be used. */
-function controlRow({ name, topic, node, state, inUse = false, use }) {
+function showNodes(nodes, message) {
+    nodeStates = Object.fromEntries(nodes.map(({ node, state }) => [node, state]));
+    el("nodeMessage").textContent = message;
+    update(el("nodes"), nodes, () => nodes.map(nodeRow));
+}
+
+function nodeRow({ node, state }) {
     const row = document.createElement("tr");
-    if (inUse) row.className = "in-use";
-    row.insertCell().append(name);
+    row.insertCell().append(KNOWN_NODES[node] ?? node);
     const code = document.createElement("code");
-    code.textContent = topic;
+    code.textContent = KNOWN_NODES[node] ? node : "";
     row.insertCell().append(code);
 
-    const stateCell = row.insertCell();
-    if (node) {
-        const badge = document.createElement("span");
-        showBadge(badge, state);
-        stateCell.append(badge);
-    }
-    row.insertCell().append(inUse ? "In use" : "");
+    const badge = document.createElement("span");
+    const kind = ["active", "inactive", "unconfigured"].includes(state) ? state : "unknown";
+    badge.className = `lifecycle-state lifecycle-state-${kind}`;
+    badge.textContent = state;
+    row.insertCell().append(badge);
 
     const buttons = row.insertCell();
-    const add = (text, kind, disabled, action) => {
+    for (const [name, { from }] of Object.entries(TRANSITIONS)) {
         const button = document.createElement("button");
-        button.textContent = text;
-        button.className = kind;
-        button.disabled = disabled;
-        button.onclick = () => report("controllerResult", "…", action);
+        button.textContent = name[0].toUpperCase() + name.slice(1);
+        button.disabled = state !== from;
+        button.onclick = () => report("nodeResult", "…", async () => {
+            await changeState(inVessel(node), name);
+            return `${KNOWN_NODES[node] ?? node}: ${TRANSITIONS[name].to}`;
+        });
         buttons.append(button);
-    };
-    if (node && state === "active") {
-        add("Deactivate", "btn-danger", false, async () => {
-            await deactivate(node);
-            return `${name} deactivated`;
-        });
-    } else if (node) {
-        add("Activate", "btn-secondary", state === null, async () => {
-            await activate(node);
-            return `${name} activated`;
-        });
     }
-    if (use) add("Use", "", inUse && (!node || state === "active"), use);
     return row;
 }
 
-function showControllers(rows, message) {
-    el("controllerMessage").textContent = message;
-    el("controllers").replaceChildren(...rows.map(({ topic, controller, state }) => controlRow({
-        name: NAMES[topic] ?? "Other", topic, state,
-        node: controller && inVessel(controller),
-        inUse: topic === selectedTopic,
-        use: () => use(topic),
-    })));
-}
+// ---------------- Topics, chosen in the multiplexers ----------------
 
-/** Thrust allocation turns the force into thruster commands, whichever is in use. */
-function showAllocation(state) {
-    el("allocation").replaceChildren(controlRow({
-        name: "Thrust allocation", topic: "thruster/*/command", state,
-        node: inVessel(ALLOCATION_NODE),
-    }));
-}
-
-/** Use a force, and only its controller. */
-async function use(topic) {
-    const response = await call(inVessel("controller_selector/select"), MUX_SELECT, { topic });
-    if (!response.success) {
-        throw new Error(`${nameOf(topic)} could not be selected. Is there odometry?`);
-    }
-    return `Switched to ${nameOf(topic)}`;
-}
-
-// ---------------- Multiplexers ----------------
-
-const MUX_SELECT = "topic_tools_interfaces/srv/MuxSelect";
 const TOPIC_NAME = /^\/?[A-Za-z_]\w*(\/[A-Za-z_]\w*)*$/;
 
-async function muxTopics(mux) {
-    const { topics } = await call(inVessel(`${mux}/list`), "topic_tools_interfaces/srv/MuxList");
-    return [...new Set(topics.map(relative))];
+// chosen is the topic last selected on this page, if any
+const MUXES = [
+    { id: "force", name: "force_mux", output: "control/force/command/mux", chosen: null },
+    { id: "vel", name: "velocity_mux", output: "control/velocity/command/mux", chosen: null },
+];
+
+// The controller that sends on a topic
+const SENDERS = {
+    "control/force/command/position": "position_controller",
+    "control/force/command/velocity": "velocity_controller",
+};
+
+/** The topics of a multiplexer, and the one it passes on or null if there is none. */
+async function findMux({ name, output }) {
+    const [{ topics }, { subscribing, publishing }] = await Promise.all([
+        call(inVessel(`${name}/list`), "topic_tools_interfaces/srv/MuxList"),
+        call("/rosapi/node_details", "rosapi_msgs/srv/NodeDetails", { node: inVessel(name) }),
+    ]);
+    const names = [...new Set(topics.map(relative))];
+    // It cannot be asked, but it only subscribes to the topic it passes on, and
+    // only has an output when there is a sender on that topic
+    const current = publishing.includes(inVessel(output))
+        ? names.find((topic) => subscribing.includes(topic.startsWith("/") ? topic : inVessel(topic)))
+        : null;
+    return { topics: names, current: current ?? null };
 }
 
-/** Fill the list of a multiplexer, without changing what is chosen in it. */
-function showMux(id, topics = []) {
+function showMux(mux, topics, current) {
+    const { id } = mux;
     const list = el(`${id}Select`);
-    if (topics.join() !== [...list.options].map((option) => option.value).join()) {
-        const chosen = list.value;
-        list.replaceChildren(...topics.map((topic) => new Option(topic, topic)));
-        if (topics.includes(chosen)) list.value = chosen;
-    }
-    list.disabled = el(`${id}Choose`).disabled = el(`${id}Add`).disabled = topics.length === 0;
+    const chosen = list.value; // Not selected yet, so keep it
+    update(list, topics, () => topics.map((topic) => new Option(topic, topic)));
+    if (topics.includes(chosen)) list.value = chosen;
+    else if (topics.includes(current)) list.value = current;
+    for (const part of ["Select", "Choose", "Add"]) el(id + part).disabled = topics.length === 0;
+
+    if (current && current !== mux.chosen) mux.chosen = null; // Changed by someone else
+    const sender = SENDERS[current];
+    const silent = sender && nodeStates[sender] && nodeStates[sender] !== "active";
+    el(`${id}Current`).textContent = topics.length === 0 ? "not available"
+        : current ?? mux.chosen ?? "a topic without a sender";
+    el(`${id}Note`).textContent = topics.length === 0 ? ""
+        : !current && mux.chosen ? "Nobody sends on it yet."
+            : silent ? `${KNOWN_NODES[sender]} is ${nodeStates[sender]}, so it sends nothing.` : "";
 }
 
-function setUpMux(id, mux, select) {
+for (const mux of MUXES) {
+    const { id, name } = mux;
     onClick(`${id}Choose`, `${id}Result`, "Selecting…", async () => {
         const topic = el(`${id}Select`).value;
-        const response = await select(topic);
-        if (!response.success) throw new Error("the multiplexer did not accept it");
+        const { success } = await call(
+            inVessel(`${name}/select`), "topic_tools_interfaces/srv/MuxSelect", { topic });
+        if (!success) throw new Error("the multiplexer did not accept it");
+        mux.chosen = topic;
         return `Selected ${topic}`;
     });
     onClick(`${id}Add`, `${id}Result`, "Adding…", async () => {
         const topic = relative(el(`${id}New`).value.trim());
         // A name that ROS does not accept stops the multiplexer
         if (!TOPIC_NAME.test(topic)) throw new Error("that is not a topic name");
-        if (!(await muxTopics(mux)).includes(topic)) {
+        const { topics, current } = await findMux(mux);
+        if (!topics.includes(topic)) {
             const { success } = await call(
-                inVessel(`${mux}/add`), "topic_tools_interfaces/srv/MuxAdd", { topic });
+                inVessel(`${name}/add`), "topic_tools_interfaces/srv/MuxAdd", { topic });
             if (!success) throw new Error("the multiplexer did not accept it");
+            topics.push(topic);
         }
-        showMux(id, await muxTopics(mux));
+        showMux(mux, topics, current);
         el(`${id}Select`).value = topic;
         el(`${id}New`).value = "";
         return `Added ${topic}, now select it`;
     });
 }
 
-// Through the selector, which then knows what is in use. It may not be running.
-setUpMux("force", "force_mux", (topic) => call(
-    inVessel(controllerOf ? "controller_selector/select_topic" : "force_mux/select"),
-    MUX_SELECT, { topic }));
-setUpMux("vel", "velocity_mux", (topic) => call(
-    inVessel("velocity_mux/select"), MUX_SELECT, { topic }));
-
 // ---------------- Thrusters ----------------
 
-onClick("thrActivate", "thrResult", "Activating…", async () => {
+onClick("thrActivate", "thrResult", "Enabling…", async () => {
     await call(inVessel("thruster/enable"), "std_srvs/srv/Empty");
-    return "Thrusters activated";
+    return "Thrusters enabled";
 });
-onClick("thrDeactivate", "thrResult", "Deactivating…", async () => {
+onClick("thrDeactivate", "thrResult", "Disabling…", async () => {
     await call(inVessel("thruster/disable"), "std_srvs/srv/Empty");
-    return "Thrusters deactivated";
+    return "Thrusters disabled";
 });
 
 // ---------------- Pose and covariance ----------------
@@ -559,7 +529,7 @@ el("goToPoint").onclick = async () => {
         show(`Arrived at ${target}`);
         log(`Arrived at ${target}`);
     } catch (error) {
-        show("Error: the goal was refused or given up. Is position control in use?");
+        show("Error: the goal was refused or given up. Is position control active?");
         log(`Goal ${target}: ${error.message}`);
     }
 };

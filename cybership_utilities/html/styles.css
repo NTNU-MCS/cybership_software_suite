@@ -157,38 +157,52 @@ button:disabled {
     cursor: default;
 }
 
-.controllers {
+.nodes {
     width: 100%;
     border-collapse: collapse;
-    margin: 0.5rem 0;
+    margin: 0.4rem 0;
     font-size: 0.92rem;
 }
 
-.controllers td {
+.nodes td {
     padding: 0.2rem 0.5rem;
     border-bottom: 1px solid #d7e6f8;
 }
 
-.controllers td:first-child,
-.controllers td:nth-child(4) {
+.nodes td:first-child {
     font-weight: 600;
 }
 
-.controllers td:last-child {
+.nodes td:last-child {
     text-align: right;
-    white-space: nowrap;
 }
 
-.controllers code {
+.nodes code,
+.mux code {
+    font-size: 0.85rem;
+}
+
+.nodes code {
     color: var(--muted);
-    font-size: 0.8rem;
 }
 
-.controllers button {
-    min-width: 4.2rem;
-    margin-left: 0.4rem;
+.nodes button {
+    margin: 0.1rem 0 0.1rem 0.3rem;
     padding: 0.15rem 0.6rem;
     box-shadow: none;
+}
+
+.nodes .lifecycle-state {
+    padding: 0.05rem 0.55rem;
+    font-size: 0.78rem;
+}
+
+.mux {
+    margin: 0.5rem 0;
+}
+
+.mux .row {
+    margin: 0.25rem 0;
 }
 
 .mux select {
@@ -202,24 +216,11 @@ button:disabled {
     font-size: 0.9rem;
 }
 
-.mux label {
-    min-width: 10rem;
+.warning {
+    color: #9a5b00;
+    font-weight: 600;
 }
 
-.controllers .lifecycle-state {
-    padding: 0.05rem 0.55rem;
-    font-size: 0.78rem;
-}
-
-.controllers .in-use {
-    background: #e4f7ec;
-}
-
-#allocation td {
-    border-top: 2px solid #b0c4dc;
-}
-
-.btn-danger,
 #thrDeactivate {
     background: linear-gradient(180deg, #e36f65, var(--danger));
     border-color: rgba(209, 84, 74, 0.24);
@@ -411,7 +412,13 @@ input[type="number"] {
     border-color: #b9e8cb;
 }
 
-.lifecycle-state-deactive {
+.lifecycle-state-unconfigured {
+    background: #fdf1d8;
+    color: #7a5200;
+    border-color: #f0d9a6;
+}
+
+.lifecycle-state-inactive {
     background: #fbe4e2;
     color: #8e322c;
     border-color: #efc2bf;
@@ -635,7 +642,8 @@ input[type="checkbox"] {
 }
 
 @media (max-width: 760px) {
-    .controllers code {
+    .nodes code,
+    .nodes button:disabled {
         display: none;
     }
 

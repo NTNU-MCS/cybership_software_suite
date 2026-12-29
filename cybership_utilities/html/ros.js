@@ -63,30 +63,29 @@ export function sendGoal(name, type, goal, onFeedback) {
 
 // ---- lifecycle nodes ----
 
-const TRANSITION = { configure: 1, activate: 3, deactivate: 4 };
+/** The transitions, with the state they start from and the state they lead to. */
+export const TRANSITIONS = {
+    configure: { id: 1, from: "unconfigured", to: "inactive" },
+    activate: { id: 3, from: "inactive", to: "active" },
+    deactivate: { id: 4, from: "active", to: "inactive" },
+    cleanup: { id: 2, from: "inactive", to: "unconfigured" },
+};
 
 /** The state's name: unconfigured, inactive, active or finalized. */
-export async function lifecycleState(node) {
-    const response = await call(`${node}/get_state`, "lifecycle_msgs/srv/GetState");
+export async function lifecycleState(node, timeoutMs) {
+    const response = await call(
+        `${node}/get_state`, "lifecycle_msgs/srv/GetState", {}, timeoutMs);
     return response.current_state.label;
 }
 
-function transition(node, name) {
-    return call(`${node}/change_state`, "lifecycle_msgs/srv/ChangeState",
-        { transition: { id: TRANSITION[name] } });
-}
-
-// The state counts, not the answer: someone else may have made the same transition
-
-export async function activate(node) {
-    if (await lifecycleState(node) === "unconfigured") await transition(node, "configure");
-    if (await lifecycleState(node) !== "active") await transition(node, "activate");
-    if (await lifecycleState(node) !== "active") throw new Error(`${node} did not activate`);
-}
-
-export async function deactivate(node) {
-    if (await lifecycleState(node) === "active") await transition(node, "deactivate");
-    if (await lifecycleState(node) === "active") throw new Error(`${node} did not deactivate`);
+export async function changeState(node, name) {
+    const { id, to } = TRANSITIONS[name];
+    const response = await call(
+        `${node}/change_state`, "lifecycle_msgs/srv/ChangeState", { transition: { id } });
+    // Refused too when it already is in that state, for example after a double click
+    if (!response.success && await lifecycleState(node) !== to) {
+        throw new Error(`${node} refused to ${name}`);
+    }
 }
 
 // ---- parameters ----
@@ -106,10 +105,4 @@ export async function setParameters(node, values) {
         `${node}/set_parameters`, "rcl_interfaces/srv/SetParameters", { parameters });
     const failed = response.results.find((result) => !result.successful);
     if (failed) throw new Error(failed.reason || "parameter not accepted");
-}
-
-export async function getStringArrays(node, names) {
-    const response = await call(
-        `${node}/get_parameters`, "rcl_interfaces/srv/GetParameters", { names });
-    return response.values.map((value) => value.string_array_value);
 }

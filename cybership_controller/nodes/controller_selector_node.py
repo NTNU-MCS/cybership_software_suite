@@ -28,6 +28,7 @@ from topic_tools_interfaces.srv import MuxSelect
 from cybership_controller.controller_selector_parameters import controller_selector
 
 TIMEOUT = 1.0  # For an answer or a first force (s)
+ABSENT_CHECKS = 2  # A controller that did not answer this often has restarted
 
 
 class SelectionError(Exception):
@@ -41,6 +42,8 @@ class ControllerSelectorNode(Node):
         params = controller_selector.ParamListener(self).get_params()
         self._controllers = dict(zip(params.topics, params.controllers))
         self._initial = params.initial
+        # Checks in a row in which a controller did not answer
+        self._absent = dict.fromkeys(params.controllers, ABSENT_CHECKS)
         self._selected = None  # Topic, "" if unknown, None before the first selection
         self._mismatch = None  # What the multiplexer did in the last check, if unexpected
         self._busy = None  # Future, done when the running task ends
@@ -207,7 +210,7 @@ class ControllerSelectorNode(Node):
     async def _supervise(self) -> None:
         """Make the first selection, and set up controllers that (re)started.
 
-        A controller that someone deactivated by hand is left alone.
+        A controller that someone deactivated or cleaned up is left alone.
         """
         if self._busy is not None:
             return
@@ -219,7 +222,10 @@ class ControllerSelectorNode(Node):
                 return
             self._check_mux()
             for topic, controller in self._controllers.items():
-                if await self._state(controller) == State.PRIMARY_STATE_UNCONFIGURED:
+                state = await self._state(controller)
+                restarted = self._absent[controller] >= ABSENT_CHECKS
+                self._absent[controller] = 0 if state is not None else self._absent[controller] + 1
+                if restarted and state == State.PRIMARY_STATE_UNCONFIGURED:
                     if topic == self._selected:
                         await self._activate(controller)
                         self.get_logger().info(f"Activated {controller} again")

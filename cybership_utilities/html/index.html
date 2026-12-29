@@ -26,33 +26,39 @@
 
 <fieldset class="panel-card">
     <legend>Control</legend>
-    <div class="muted topic-note"><b>Use</b> activates a controller, sends its force to the vessel and deactivates the others. The multiplexers below only choose the topic, and leave the controllers as they are. Send your own commands at 10 Hz for example: the thrusters stop after 0.5 s without commands. To command the thrusters one by one, deactivate the thrust allocation.</div>
-    <table class="controllers">
-        <tbody id="controllers"></tbody>
-        <tbody id="allocation"></tbody>
-    </table>
-    <div id="controllerMessage" class="muted"></div>
-    <div id="controllerResult" class="muted"></div>
-    <div class="row row--compact mux">
-        <label for="forceSelect">Force multiplexer</label>
-        <select id="forceSelect"></select>
-        <button id="forceChoose">Select</button>
-        <input id="forceNew" placeholder="another topic" aria-label="Topic to add to the force multiplexer" />
-        <button id="forceAdd" class="btn-secondary">Add</button>
-        <span id="forceResult" class="muted"></span>
+    <div class="mini-title">1. Lifecycle nodes</div>
+    <div class="muted topic-note">Only active nodes work. Position and velocity control send a force, and thrust allocation divides the selected force over the thrusters.</div>
+    <table class="nodes"><tbody id="nodes"></tbody></table>
+    <div id="nodeMessage" class="muted"></div>
+    <div id="nodeResult" class="muted"></div>
+
+    <div class="mini-title">2. Topics</div>
+    <div class="muted topic-note">Several nodes can send at the same time, and the vessel follows the selected topic. Selecting a topic does not activate its node. Send your own commands at 10 Hz for example: the thrusters stop after 0.5 s without commands.</div>
+    <div class="mux">
+        <div class="mux-current"><b>Force from</b> <code id="forceCurrent">not available</code> <span id="forceNote" class="warning"></span></div>
+        <div class="row row--compact">
+            <select id="forceSelect" aria-label="Force from: topic to select"></select>
+            <button id="forceChoose">Select</button>
+            <input id="forceNew" placeholder="another topic" aria-label="Force from: topic to add" />
+            <button id="forceAdd" class="btn-secondary">Add</button>
+            <span id="forceResult" class="muted"></span>
+        </div>
     </div>
-    <div class="row row--compact mux">
-        <label for="velSelect">Velocity multiplexer</label>
-        <select id="velSelect"></select>
-        <button id="velChoose">Select</button>
-        <input id="velNew" placeholder="another topic" aria-label="Topic to add to the velocity multiplexer" />
-        <button id="velAdd" class="btn-secondary">Add</button>
-        <span id="velResult" class="muted"></span>
+    <div class="mux">
+        <div class="mux-current"><b>Velocity command from</b> <code id="velCurrent">not available</code> <span id="velNote" class="warning"></span></div>
+        <div class="row row--compact">
+            <select id="velSelect" aria-label="Velocity command from: topic to select"></select>
+            <button id="velChoose">Select</button>
+            <input id="velNew" placeholder="another topic" aria-label="Velocity command from: topic to add" />
+            <button id="velAdd" class="btn-secondary">Add</button>
+            <span id="velResult" class="muted"></span>
+        </div>
     </div>
+
+    <div class="mini-title">3. Thrusters</div>
     <div class="row row--compact" title="Calls thruster/enable and thruster/disable. Not available in simulation">
-        <label>Thrusters</label>
-        <button id="thrActivate">Activate</button>
-        <button id="thrDeactivate">Deactivate</button>
+        <button id="thrActivate">Enable</button>
+        <button id="thrDeactivate">Disable</button>
         <span id="thrResult" class="muted"></span>
     </div>
 </fieldset>
@@ -150,7 +156,7 @@
 
     <section class="panel-card panel-card--soft">
         <div class="mini-title">Straight Line Guidance</div>
-        <div class="muted">Set the line, and then choose <b>Use</b> for Manual under Control.</div>
+        <div class="muted">It sends its force on <code>control/force/command/manual</code>, so select that topic under Control.</div>
         <div class="guidance-grid">
 
             <!-- Waypoints -->

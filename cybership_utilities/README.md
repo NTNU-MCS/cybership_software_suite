@@ -30,9 +30,14 @@ ros2 launch cybership_utilities ui.launch.py
 
 Open `http://<computer>:8001`. The page connects to ROS 2 through
 [rosbridge](https://github.com/RobotWebTools/rosbridge_suite) on port 9090, which the launch file
-starts too. It lists the vessels that have odometry, shows which controller drives the vessel and
-the state of each, and switches between them through the `controller_selector` of
-`cybership_controller`.
+starts too. It lists the vessels that have odometry. Choosing what drives a
+vessel takes two steps:
+
+1. **Lifecycle nodes:** the state of every lifecycle node of the vessel, with the transitions that
+   are possible from there.
+2. **Topics:** which topic the force and velocity multiplexers pass on. Other topics can be added.
+
+It does not use the `controller_selector` of `cybership_controller`, which does both at once.
 
 | File | Contents |
 |---|---|
