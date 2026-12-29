@@ -33,7 +33,24 @@ ros2 topic echo --once /voyager/controller_selector/selected
 
 It activates the new controller, switches `force_mux` when the controller gives
 a force, and then deactivates the old one. If something fails, the old one stays.
-Do not call `force_mux/select` directly: the controller may be inactive.
+
+To only switch the multiplexer, and leave the controllers as they are, call
+`controller_selector/select_topic` in the same way. The controllers can also be
+activated and deactivated separately, for example to run one in the background:
+
+```bash
+ros2 lifecycle set /voyager/velocity_controller activate
+```
+
+The multiplexer has these topics, and `force_mux/add` adds others:
+
+| Topic | For |
+|---|---|
+| `control/force/command/position` | Position control |
+| `control/force/command/velocity` | Velocity control |
+| `control/force/command/teleop` | The joystick |
+| `control/force/command/manual` | Straight-line guidance, or your own commands |
+| `control/force/command` | Your own commands |
 
 A controller launched on its own is active from the start.
 

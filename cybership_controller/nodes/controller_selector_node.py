@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Chooses the controller that drives the vessel.
+"""Chooses the force that drives the vessel, and with it the active controller.
 
-Only the chosen controller is active. The force multiplexer passes its force on
-to the thrust allocation. To choose, call the service controller_selector/select
-with the topic of the controller. Topics without a controller, such as the
-joystick's, can be chosen too; then all controllers are inactive.
+The force multiplexer passes one force topic on to the thrust allocation. Two
+services choose it, both with the topic as the request:
 
-The topic controller_selector/selected tells which topic is chosen. The
+- controller_selector/select also activates the controller that publishes on the
+  topic, and deactivates the others. For a topic without a controller, such as
+  the one for teleoperation, all controllers are deactivated.
+- controller_selector/select_topic only switches the multiplexer. Controllers
+  stay as they are.
+
+The topic controller_selector/selected tells which topic is chosen, also when
+the multiplexer was switched directly. It is empty when that is not known. The
 parameters are described in params/controller_selector.yaml.
 """
 import rclpy
@@ -14,7 +19,7 @@ from geometry_msgs.msg import Wrench
 from lifecycle_msgs.msg import State, Transition
 from lifecycle_msgs.srv import ChangeState, GetState
 from rclpy.callback_groups import ReentrantCallbackGroup
-from rclpy.node import Node
+from rclpy.node import Node, NodeNameNonExistentError
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.task import Future
 from std_msgs.msg import String
@@ -36,7 +41,8 @@ class ControllerSelectorNode(Node):
         params = controller_selector.ParamListener(self).get_params()
         self._controllers = dict(zip(params.topics, params.controllers))
         self._initial = params.initial
-        self._selected = None  # Topic
+        self._selected = None  # Topic, "" if unknown, None before the first selection
+        self._mismatch = None  # What the multiplexer did in the last check, if unexpected
         self._busy = None  # Future, done when the running task ends
 
         # Callbacks wait for answers, which arrive in other callbacks
@@ -53,15 +59,23 @@ class ControllerSelectorNode(Node):
             String, "~/selected",
             QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_service(MuxSelect, "~/select", self._select_callback, callback_group=group)
+        self.create_service(
+            MuxSelect, "~/select_topic", self._select_topic_callback, callback_group=group)
         self.create_timer(1.0, self._supervise, callback_group=group)
 
     # ---- selecting ----
 
     async def _select_callback(self, request, response):
+        return await self._answer(self._select, request, response)
+
+    async def _select_topic_callback(self, request, response):
+        return await self._answer(self._select_topic, request, response)
+
+    async def _answer(self, select, request, response):
         await self._acquire()
         try:
             response.prev_topic = self._selected or ""
-            await self._select(request.topic)
+            await select(self._relative(request.topic))
             response.success = True
         except SelectionError as error:
             self.get_logger().error(f"Cannot select {request.topic}: {error}")
@@ -98,9 +112,22 @@ class ControllerSelectorNode(Node):
                     await self._activate(self._controllers[previous])
                 raise
 
+        self._set_selected(topic)
+
+    async def _select_topic(self, topic: str) -> None:
+        """Switch the multiplexer, and leave the controllers as they are."""
+        await self._switch_mux(topic)
+        self._set_selected(topic)
+
+    def _set_selected(self, topic: str) -> None:
         self._selected = topic
+        self._mismatch = None
         self._selected_pub.publish(String(data=topic))
-        self.get_logger().info(f"Selected {topic}")
+        self.get_logger().info(f"Selected {topic or 'an unknown topic'}")
+
+    def _relative(self, topic: str) -> str:
+        """The name of a topic without the namespace of the vessel."""
+        return topic.removeprefix(self.get_namespace().rstrip("/") + "/")
 
     async def _switch_mux(self, topic: str) -> None:
         response = await self._call(self._mux, MuxSelect.Request(topic=topic))
@@ -115,6 +142,39 @@ class ControllerSelectorNode(Node):
         result = await self._wait(received)
         self.destroy_subscription(subscription)
         return result is not None
+
+    # ---- the multiplexer, which others can switch too ----
+
+    def _topic_in_mux(self):
+        """The topic that the multiplexer passes on, or None if there is none.
+
+        It has no way to ask for it, but it subscribes to that topic only. It has
+        an output only when someone publishes on the topic.
+        """
+        if self.count_publishers("control/force/command/mux") == 0:
+            return None
+        try:
+            subscriptions = self.get_subscriber_names_and_types_by_node(
+                "force_mux", self.get_namespace())
+        except NodeNameNonExistentError:
+            return None
+        topics = [name for name, types in subscriptions if "geometry_msgs/msg/Wrench" in types]
+        return self._relative(topics[0]) if len(topics) == 1 else None
+
+    def _check_mux(self) -> None:
+        """Notice when the multiplexer was switched directly."""
+        found = self._topic_in_mux()
+        if found is None:
+            if not self._selected or self.count_publishers(self._selected) == 0:
+                self._mismatch = None
+                return  # As expected, nobody publishes on the selected topic
+            found = ""
+        if found == self._selected:
+            self._mismatch = None
+        elif found == self._mismatch:  # Twice, because the multiplexer needs a moment
+            self._set_selected(found)
+        else:
+            self._mismatch = found
 
     # ---- controllers ----
 
@@ -157,6 +217,7 @@ class ControllerSelectorNode(Node):
                 if self._mux.service_is_ready():
                     await self._select(self._initial)
                 return
+            self._check_mux()
             for topic, controller in self._controllers.items():
                 if await self._state(controller) == State.PRIMARY_STATE_UNCONFIGURED:
                     if topic == self._selected:

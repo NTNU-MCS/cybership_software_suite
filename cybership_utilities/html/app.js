@@ -26,6 +26,8 @@ function onClick(buttonId, resultId, busyText, action) {
 }
 
 async function report(resultId, busyText, action) {
+    // Only the latest result, older ones may no longer be true
+    ["controllerResult", "forceResult", "velResult"].forEach((id) => { el(id).textContent = ""; });
     const show = (text) => { if (resultId) el(resultId).textContent = text; };
     show(busyText);
     try {
@@ -98,7 +100,6 @@ function selectVessel() {
     });
     subscribeStraightLine();
     updateStates();
-    listVelocityTopics();
 }
 
 function clearStates() {
@@ -106,6 +107,8 @@ function clearStates() {
     controllerOf = null;
     showControllers([], "");
     showAllocation(null);
+    showMux("force");
+    showMux("vel");
     odometry = null;
     showCovariance();
 }
@@ -118,26 +121,35 @@ let updating = false;
 
 const ALLOCATION_NODE = "thrust_allocation_node";
 
-const DESCRIPTIONS = {
-    "control/force/command/position": "Position control",
-    "control/force/command/velocity": "Velocity control",
-    "control/force/command": "Direct force 1 (joystick)",
-    "control/force/command/manual": "Direct force 2 (line guidance)",
+const POSITION = "control/force/command/position";
+const VELOCITY = "control/force/command/velocity";
+const TELEOP = "control/force/command/teleop";
+const MANUAL = "control/force/command/manual";
+const NAMES = {
+    [POSITION]: "Position control",
+    [VELOCITY]: "Velocity control",
+    [TELEOP]: "Teleop",
+    [MANUAL]: "Manual",
 };
+const nameOf = (topic) => NAMES[topic] ?? topic;
 
 async function updateStates() {
     if (updating || !vessel || !ros.isConnected || document.hidden) return;
     updating = true;
     const asked = vessel;
     try {
-        const [allocation, controllers] = await Promise.allSettled([
-            lifecycleState(inVessel(ALLOCATION_NODE)), findControllers()]);
+        const [allocation, controllers, forces, velocities] = await Promise.allSettled([
+            lifecycleState(inVessel(ALLOCATION_NODE)), findControllers(),
+            muxTopics("force_mux"), muxTopics("velocity_mux")]);
         if (asked !== vessel) return;
         showAllocation(allocation.value ?? null);
-        if (controllers.status === "fulfilled") showControllers(controllers.value, "");
+        showMux("force", forces.value);
+        showMux("vel", velocities.value);
+        if (controllers.status === "fulfilled") showControllers(controllers.value,
+            selectedTopic === "" ? "The force multiplexer was switched to a topic without a sender." : "");
         else {
             controllerOf = null;
-            showControllers([], "No controllers found. Is dp.launch.py running?");
+            showControllers([], "The controller_selector was not found. Is dp.launch.py running?");
         }
     } finally {
         updating = false;
@@ -166,109 +178,135 @@ async function findControllers() {
             inVessel("controller_selector"), ["controllers", "topics"]);
         controllerOf = Object.fromEntries(topics.map((topic, i) => [topic, controllers[i]]));
     }
-    const { topics } = await call(inVessel("force_mux/list"), "topic_tools_interfaces/srv/MuxList");
-    const names = [...new Set(topics.map(relative))];
-    const rows = await Promise.all(names.map(async (topic) => {
+    // Also what is in use now, if it is something else
+    const topics = new Set([...Object.keys(controllerOf), TELEOP, MANUAL]);
+    if (selectedTopic) topics.add(selectedTopic);
+    return Promise.all([...topics].map(async (topic) => {
         const controller = controllerOf[topic];
         const state = controller
             ? await lifecycleState(inVessel(controller)).catch(() => null) : undefined;
         return { topic, controller, state };
     }));
-    // Controllers first, in the order of the selector
-    const order = Object.keys(controllerOf);
-    const place = ({ topic }) => order.includes(topic) ? order.indexOf(topic) : order.length;
-    return rows.sort((a, b) => place(a) - place(b));
 }
 
-/** One line of the list: name, topic, state and a button. */
-function controlRow(name, detail, state, { inUse = false, button, danger = false, disabled = false }, action) {
+/** One line of the list. Without a node there is no state, and without use it cannot be used. */
+function controlRow({ name, topic, node, state, inUse = false, use }) {
     const row = document.createElement("tr");
     if (inUse) row.className = "in-use";
     row.insertCell().append(name);
-    const topic = document.createElement("code");
-    topic.textContent = detail;
-    row.insertCell().append(topic);
+    const code = document.createElement("code");
+    code.textContent = topic;
+    row.insertCell().append(code);
+
     const stateCell = row.insertCell();
-    if (state !== undefined) {
+    if (node) {
         const badge = document.createElement("span");
         showBadge(badge, state);
         stateCell.append(badge);
     }
     row.insertCell().append(inUse ? "In use" : "");
-    const press = document.createElement("button");
-    press.textContent = button;
-    press.disabled = disabled;
-    if (danger) press.className = "btn-danger";
-    press.onclick = () => report("controllerResult", "…", action);
-    row.insertCell().append(press);
+
+    const buttons = row.insertCell();
+    const add = (text, kind, disabled, action) => {
+        const button = document.createElement("button");
+        button.textContent = text;
+        button.className = kind;
+        button.disabled = disabled;
+        button.onclick = () => report("controllerResult", "…", action);
+        buttons.append(button);
+    };
+    if (node && state === "active") {
+        add("Deactivate", "btn-danger", false, async () => {
+            await deactivate(node);
+            return `${name} deactivated`;
+        });
+    } else if (node) {
+        add("Activate", "btn-secondary", state === null, async () => {
+            await activate(node);
+            return `${name} activated`;
+        });
+    }
+    if (use) add("Use", "", inUse && (!node || state === "active"), use);
     return row;
 }
 
 function showControllers(rows, message) {
     el("controllerMessage").textContent = message;
-    el("controllers").replaceChildren(...rows.map(({ topic, controller, state }) => {
-        const name = DESCRIPTIONS[topic] ?? "Other force";
-        const inUse = topic === selectedTopic;
-        if (inUse && state === "active") {
-            return controlRow(name, topic, state, { inUse, button: "Stop", danger: true }, async () => {
-                await deactivate(inVessel(controller));
-                return `${name} stopped, nothing drives the vessel`;
-            });
-        }
-        return controlRow(name, topic, state,
-            { inUse, button: "Use", disabled: inUse && !controller }, () => use(topic));
+    el("controllers").replaceChildren(...rows.map(({ topic, controller, state }) => controlRow({
+        name: NAMES[topic] ?? "Other", topic, state,
+        node: controller && inVessel(controller),
+        inUse: topic === selectedTopic,
+        use: () => use(topic),
+    })));
+}
+
+/** Thrust allocation turns the force into thruster commands, whichever is in use. */
+function showAllocation(state) {
+    el("allocation").replaceChildren(controlRow({
+        name: "Thrust allocation", topic: "thruster/*/command", state,
+        node: inVessel(ALLOCATION_NODE),
     }));
 }
 
-/** Thrust allocation passes the force on to the thrusters, whichever is in use. */
-function showAllocation(state) {
-    const node = inVessel(ALLOCATION_NODE);
-    el("allocation").replaceChildren(state === "active"
-        ? controlRow("Thrust allocation", "thruster/*/command", state,
-            { button: "Stop", danger: true }, async () => {
-                await deactivate(node);
-                return "Thrust allocation stopped, no force reaches the thrusters";
-            })
-        : controlRow("Thrust allocation", "thruster/*/command", state,
-            { button: "Start", disabled: state === null }, async () => {
-                await activate(node);
-                return "Thrust allocation started";
-            }));
-}
-
+/** Use a force, and only its controller. */
 async function use(topic) {
-    const response = await call(
-        inVessel("controller_selector/select"), "topic_tools_interfaces/srv/MuxSelect", { topic });
+    const response = await call(inVessel("controller_selector/select"), MUX_SELECT, { topic });
     if (!response.success) {
-        throw new Error("the controller could not be selected. Is there odometry?");
+        throw new Error(`${nameOf(topic)} could not be selected. Is there odometry?`);
     }
-    return `In use: ${DESCRIPTIONS[topic] ?? topic}`;
+    return `Switched to ${nameOf(topic)}`;
 }
 
-// ---------------- Source of the velocity command ----------------
+// ---------------- Multiplexers ----------------
 
-async function listVelocityTopics() {
-    try {
-        const { topics } = await call(
-            inVessel("velocity_mux/list"), "topic_tools_interfaces/srv/MuxList");
-        el("velSelect").replaceChildren(
-            ...[...new Set(topics.map(relative))].map((topic) => new Option(topic, topic)));
-        el("velResult").textContent = "";
-    } catch {
-        el("velSelect").replaceChildren();
-        el("velResult").textContent = "Not available";
-    }
+const MUX_SELECT = "topic_tools_interfaces/srv/MuxSelect";
+const TOPIC_NAME = /^\/?[A-Za-z_]\w*(\/[A-Za-z_]\w*)*$/;
+
+async function muxTopics(mux) {
+    const { topics } = await call(inVessel(`${mux}/list`), "topic_tools_interfaces/srv/MuxList");
+    return [...new Set(topics.map(relative))];
 }
 
-el("velList").onclick = listVelocityTopics;
-onClick("velChoose", "velResult", "Selecting…", async () => {
-    const topic = el("velSelect").value;
-    if (!topic) throw new Error("no topic chosen");
-    const response = await call(
-        inVessel("velocity_mux/select"), "topic_tools_interfaces/srv/MuxSelect", { topic });
-    if (!response.success) throw new Error("not accepted");
-    return `Velocity commands from ${topic}`;
-});
+/** Fill the list of a multiplexer, without changing what is chosen in it. */
+function showMux(id, topics = []) {
+    const list = el(`${id}Select`);
+    if (topics.join() !== [...list.options].map((option) => option.value).join()) {
+        const chosen = list.value;
+        list.replaceChildren(...topics.map((topic) => new Option(topic, topic)));
+        if (topics.includes(chosen)) list.value = chosen;
+    }
+    list.disabled = el(`${id}Choose`).disabled = el(`${id}Add`).disabled = topics.length === 0;
+}
+
+function setUpMux(id, mux, select) {
+    onClick(`${id}Choose`, `${id}Result`, "Selecting…", async () => {
+        const topic = el(`${id}Select`).value;
+        const response = await select(topic);
+        if (!response.success) throw new Error("the multiplexer did not accept it");
+        return `Selected ${topic}`;
+    });
+    onClick(`${id}Add`, `${id}Result`, "Adding…", async () => {
+        const topic = relative(el(`${id}New`).value.trim());
+        // A name that ROS does not accept stops the multiplexer
+        if (!TOPIC_NAME.test(topic)) throw new Error("that is not a topic name");
+        if (!(await muxTopics(mux)).includes(topic)) {
+            const { success } = await call(
+                inVessel(`${mux}/add`), "topic_tools_interfaces/srv/MuxAdd", { topic });
+            if (!success) throw new Error("the multiplexer did not accept it");
+        }
+        showMux(id, await muxTopics(mux));
+        el(`${id}Select`).value = topic;
+        el(`${id}New`).value = "";
+        return `Added ${topic}, now select it`;
+    });
+}
+
+// Through the selector, which then knows what is in use. It may not be running.
+setUpMux("force", "force_mux", (topic) => call(
+    inVessel(controllerOf ? "controller_selector/select_topic" : "force_mux/select"),
+    MUX_SELECT, { topic }));
+setUpMux("vel", "velocity_mux", (topic) => call(
+    inVessel("velocity_mux/select"), MUX_SELECT, { topic }));
 
 // ---------------- Thrusters ----------------
 

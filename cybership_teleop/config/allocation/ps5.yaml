@@ -3,7 +3,7 @@
     allocation:
       type: topic
       interface_type: geometry_msgs/msg/Wrench
-      topic_name: control/force/command
+      topic_name: control/force/command/teleop
       deadman_buttons: [9]
       axis_mappings:
         force-x:
@@ -36,7 +36,7 @@
       interface_type: topic_tools_interfaces/srv/MuxSelect
       service_name: controller_selector/select
       buttons: [2]
-      request: {"topic": "control/force/command"}
+      request: {"topic": "control/force/command/teleop"}
 
     position_force_mux:
       type: service

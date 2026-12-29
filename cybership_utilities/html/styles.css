@@ -176,6 +176,7 @@ button:disabled {
 
 .controllers td:last-child {
     text-align: right;
+    white-space: nowrap;
 }
 
 .controllers code {
@@ -185,8 +186,24 @@ button:disabled {
 
 .controllers button {
     min-width: 4.2rem;
+    margin-left: 0.4rem;
     padding: 0.15rem 0.6rem;
     box-shadow: none;
+}
+
+.mux select {
+    min-width: 17rem;
+}
+
+.mux select,
+.mux input,
+.mux button {
+    padding: 0.2rem 0.6rem;
+    font-size: 0.9rem;
+}
+
+.mux label {
+    min-width: 10rem;
 }
 
 .controllers .lifecycle-state {
