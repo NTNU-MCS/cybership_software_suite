@@ -34,8 +34,8 @@ position_controller:
     delta:
       type: double_array
       default_value: [1.0, 1.0, 1.0]
-      description: "Damping ratio of the reference filter for [x, y, yaw]. Has no effect: the filter always uses 1.0"
-      validation: {fixed_size<>: [3]}
+      description: "Damping ratio of the reference filter for [x, y, yaw]. Below 1.0 the reference can pass the goal before it settles"
+      validation: {fixed_size<>: [3], lower_element_bounds<>: [0.1]}
   metrics:
     window_size: {type: int, default_value: 200, description: "Number of samples in the tracking error statistics", validation: {gt<>: [0]}}
     interval: {type: double, default_value: 1.0, description: "Time between published statistics (s)", validation: {gt<>: [0.0]}}

@@ -48,7 +48,7 @@ class ThirdOrderReferenceFilter:
         Args:
             dt (float): Time step size.
             omega (list of float, optional): Frequency parameters. Defaults to [0.2, 0.2, 0.2].
-            delta (list of float, optional): Damping parameters. Defaults to [1.0, 1.0, 1.0].
+            delta (list of float, optional): Damping ratios. Defaults to [1.0, 1.0, 1.0].
             initial_eta (list of float, optional): Initial state [x, y, yaw]. Defaults to None.
         """
         self._dt = dt
@@ -65,7 +65,7 @@ class ThirdOrderReferenceFilter:
         self._x = np.concatenate([self.eta_d, self.eta_d_dot, self.eta_d_ddot])
 
         # Gains
-        self._delta = np.eye(3)
+        self._delta = np.diag(delta)
         self._w = np.diag(omega)
         O3x3 = np.zeros((3, 3))
         self.Ad = np.block(

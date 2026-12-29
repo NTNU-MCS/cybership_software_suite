@@ -36,7 +36,7 @@
     # Reference filter parameters
     filter:
       omega: [0.15, 0.15, 0.15]  # Natural frequency for reference filter
-      delta: [0.8, 0.8, 0.8]     # Damping ratio for reference filter
+      delta: [1.0, 1.0, 1.0]     # Damping ratio for reference filter
 
     # Performance metrics configuration
     metrics:

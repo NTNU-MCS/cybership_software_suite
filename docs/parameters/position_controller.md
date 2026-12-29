@@ -286,7 +286,7 @@ Natural frequency of the reference filter for [x, y, yaw] (rad/s), higher is fas
 
 ## filter.delta
 
-Damping ratio of the reference filter for [x, y, yaw]. Has no effect: the filter always uses 1.0
+Damping ratio of the reference filter for [x, y, yaw]. Below 1.0 the reference can pass the goal before it settles
 
 
 * Type: `double_array`
@@ -295,6 +295,7 @@ Damping ratio of the reference filter for [x, y, yaw]. Has no effect: the filter
 
 *Constraints:*
  - length must be equal to 3
+ - each element of array must be greater than or equal to 0.1
 
 *Additional Constraints:*
 
