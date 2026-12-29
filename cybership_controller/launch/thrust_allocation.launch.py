@@ -9,6 +9,11 @@ from cybership_utilities.launch import COMMON_ARGUMENTS as ARGUMENTS
 def generate_launch_description():
 
     ld = launch.LaunchDescription()
+    ld.add_action(launch.actions.DeclareLaunchArgument(
+        name="initial_topic",
+        default_value="control/force/command",
+        description="Topic that the multiplexer passes on at startup",
+    ))
 
     node_thrust_allocation = launch_ros.actions.Node(
         namespace=launch.substitutions.LaunchConfiguration("vessel_name"),
@@ -42,6 +47,7 @@ def generate_launch_description():
         package="topic_tools",
         executable="mux",
         name=f"force_mux",
+        parameters=[{"initial_topic": launch.substitutions.LaunchConfiguration("initial_topic")}],
         arguments=[
             "control/force/command/mux",           # Output topic
             "control/force/command",               # Input topic to listen to

@@ -37,8 +37,6 @@ vessel takes two steps:
    are possible from there.
 2. **Topics:** which topic the force and velocity multiplexers pass on. Other topics can be added.
 
-It does not use the `controller_selector` of `cybership_controller`, which does both at once.
-
 | File | Contents |
 |---|---|
 | `html/app.js` | The page |

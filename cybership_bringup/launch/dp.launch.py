@@ -25,6 +25,7 @@ def generate_launch_description():
         launch_arguments=[
             ("vessel_name", launch.substitutions.LaunchConfiguration("vessel_name")),
             ("vessel_model", launch.substitutions.LaunchConfiguration("vessel_model")),
+            ("initial_topic", "control/force/command/position"),
         ],
     )
 
@@ -41,7 +42,7 @@ def generate_launch_description():
         launch_arguments=[
             ("vessel_name", launch.substitutions.LaunchConfiguration("vessel_name")),
             ("vessel_model", launch.substitutions.LaunchConfiguration("vessel_model")),
-            ("autostart", "false"),  # Left to the controller selector
+            ("autostart", "false"),  # Position control is in use at startup
         ],
     )
 
@@ -58,24 +59,6 @@ def generate_launch_description():
         launch_arguments=[
             ("vessel_name", launch.substitutions.LaunchConfiguration("vessel_name")),
             ("vessel_model", launch.substitutions.LaunchConfiguration("vessel_model")),
-            ("autostart", "false"),  # Left to the controller selector
-        ],
-    )
-
-    # Activates one controller at a time, position control at startup
-    include_controller_selector = launch.actions.IncludeLaunchDescription(
-        launch.launch_description_sources.PythonLaunchDescriptionSource(
-            launch.substitutions.PathJoinSubstitution(
-                [
-                    launch_ros.substitutions.FindPackageShare("cybership_controller"),
-                    "launch",
-                    "controller_selector.launch.py",
-                ]
-            )
-        ),
-        launch_arguments=[
-            ("vessel_name", launch.substitutions.LaunchConfiguration("vessel_name")),
-            ("vessel_model", launch.substitutions.LaunchConfiguration("vessel_model")),
         ],
     )
 
@@ -86,7 +69,6 @@ def generate_launch_description():
         include_force_controller,
         include_velocity_controller,
         include_position_controller,
-        include_controller_selector,
     ):
         ld.add_action(launch.actions.GroupAction([include], scoped=True))
 

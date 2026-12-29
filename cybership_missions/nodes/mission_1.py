@@ -31,7 +31,7 @@ TOPIC_FORCE_VELOCITY: str = "control/force/command/velocity"
 TOPIC_FORCE_BASE: str = "control/force/command"
 
 SERVICE_MUX_ADD: str = "force_mux/add"
-SERVICE_MUX_SELECT: str = "controller_selector/select"
+SERVICE_MUX_SELECT: str = "force_mux/select"
 SERVICE_POSE_ENABLE: str = "position_controller/change_state"
 SERVICE_VEL_ENABLE: str = "velocity_controller/change_state"
 

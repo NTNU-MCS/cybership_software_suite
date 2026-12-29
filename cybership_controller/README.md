@@ -23,24 +23,19 @@ activated, it starts from a clean state.
 
 ## Choosing a controller
 
-With `dp.launch.py`, `controller_selector_node.py` keeps one controller active,
-position control at startup. Choose another one by the topic of its force:
-
-```bash
-ros2 service call /voyager/controller_selector/select topic_tools_interfaces/srv/MuxSelect "{topic: control/force/command/velocity}"
-ros2 topic echo --once /voyager/controller_selector/selected
-```
-
-It activates the new controller, switches `force_mux` when the controller gives
-a force, and then deactivates the old one. If something fails, the old one stays.
-
-To only switch the multiplexer, and leave the controllers as they are, call
-`controller_selector/select_topic` in the same way. The controllers can also be
-activated and deactivated separately, for example to run one in the background:
+This takes two steps, which do not know of each other: activating the controller,
+and selecting its topic in the multiplexer. Do them in this order, so that the
+vessel always gets a force:
 
 ```bash
 ros2 lifecycle set /voyager/velocity_controller activate
+ros2 service call /voyager/force_mux/select topic_tools_interfaces/srv/MuxSelect "{topic: control/force/command/velocity}"
+ros2 lifecycle set /voyager/position_controller deactivate
 ```
+
+The dashboard in `cybership_utilities` has buttons for both steps. A controller
+that is active without being selected keeps integrating its error, so deactivate
+it before selecting it again.
 
 The multiplexer has these topics, and `force_mux/add` adds others:
 
@@ -52,7 +47,9 @@ The multiplexer has these topics, and `force_mux/add` adds others:
 | `control/force/command/manual` | Straight-line guidance, or your own commands |
 | `control/force/command` | Your own commands |
 
-A controller launched on its own is active from the start.
+At startup, and after a restart, a controller is active if its launch argument
+`autostart` is true and inactive otherwise. The multiplexers start with the topic
+in `initial_topic`. With `dp.launch.py`, position control is active and selected.
 
 ## Commands must keep coming
 
@@ -105,7 +102,6 @@ Each node's parameters are defined in `params/`, which also generates the code
 that reads and checks them. A node refuses to start when a required parameter is
 missing or a value is not allowed. They are described in:
 
-- [controller_selector](../docs/parameters/controller_selector.md)
 - [position_controller](../docs/parameters/position_controller.md)
 - [velocity_controller](../docs/parameters/velocity_controller.md)
 - [thrust_allocation](../docs/parameters/thrust_allocation.md)

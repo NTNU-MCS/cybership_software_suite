@@ -14,7 +14,7 @@ ament_python_install_package(${PROJECT_NAME}
     PACKAGE_DIR src/${PROJECT_NAME}
 )
 
-foreach(node controller_selector position_controller thrust_allocation velocity_controller)
+foreach(node position_controller thrust_allocation velocity_controller)
   generate_parameter_module(${node}_parameters params/${node}.yaml)
 endforeach()
 

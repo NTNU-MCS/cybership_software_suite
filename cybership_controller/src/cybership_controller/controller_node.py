@@ -52,9 +52,9 @@ class ControllerNode(LifecycleNode, ABC):
         """Called after the controller has been deactivated."""
 
     def start(self) -> None:
-        """Activate the controller if ``autostart`` is set; call when the subclass is ready."""
+        """Configure, and activate if ``autostart`` is set; call when the subclass is ready."""
+        self.trigger_configure()
         if self.params.autostart:
-            self.trigger_configure()
             self.trigger_activate()
 
     # ---- lifecycle ----

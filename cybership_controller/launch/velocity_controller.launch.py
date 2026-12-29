@@ -23,9 +23,14 @@ def generate_launch_description():
     )
     ld.add_action(arg_param_file)
     ld.add_action(launch.actions.DeclareLaunchArgument(
+        name="initial_topic",
+        default_value="control/velocity/command",
+        description="Topic that the multiplexer passes on at startup",
+    ))
+    ld.add_action(launch.actions.DeclareLaunchArgument(
         name="autostart",
         default_value="true",
-        description="Activate the controller at startup",
+        description="Activate the controller at startup, or leave it inactive",
     ))
     # arguments = list(filter(lambda a: a.name not in ["param_file", "vessel_model"], ARGUMENTS))
     for arg in ARGUMENTS:
@@ -64,6 +69,7 @@ def generate_launch_description():
         package="topic_tools",
         executable="mux",
         name=f"velocity_mux",
+        parameters=[{"initial_topic": launch.substitutions.LaunchConfiguration("initial_topic")}],
         arguments=[
             "control/velocity/command/mux",           # Output topic
             "control/velocity/command",               # Input topic to listen to

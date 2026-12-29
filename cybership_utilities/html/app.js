@@ -38,7 +38,8 @@ async function report(resultId, busyText, action) {
         show(`Error: ${error.message}`);
         log(`Error: ${error.message}`);
     }
-    updateStates();
+    if (updating) updateAgain = true; // It may have asked before the change
+    else updateStates();
 }
 
 // ---------------- Connection and vessel ----------------
@@ -109,6 +110,7 @@ function clearStates() {
 // ---------------- States, updated every second ----------------
 
 let updating = false;
+let updateAgain = false;
 
 async function updateStates() {
     if (updating || !vessel || !ros.isConnected || document.hidden) return;
@@ -120,12 +122,23 @@ async function updateStates() {
             findNodes().then(
                 ifStill((nodes) => showNodes(nodes, nodes.length ? "" : "No lifecycle nodes found.")),
                 ifStill((error) => showNodes([], `Cannot list the nodes: ${error.message}`))),
-            ...MUXES.map((mux) => findMux(mux).then(
-                ifStill(({ topics, current }) => showMux(mux, topics, current)),
-                ifStill(() => showMux(mux, [], null)))),
+            ...MUXES.map((mux) => {
+                const changes = mux.changes;
+                // An answer from before the last change is out of date
+                const ifCurrent = (show) => ifStill((value) => {
+                    if (changes === mux.changes) show(value);
+                });
+                return findMux(mux).then(
+                    ifCurrent(({ topics, current }) => showMux(mux, topics, current)),
+                    ifCurrent(() => showMux(mux, [], null)));
+            }),
         ]);
     } finally {
         updating = false;
+        if (updateAgain) {
+            updateAgain = false;
+            updateStates();
+        }
     }
 }
 setInterval(updateStates, STATE_UPDATE_MS);
@@ -204,11 +217,12 @@ function nodeRow({ node, state }) {
 
 const TOPIC_NAME = /^\/?[A-Za-z_]\w*(\/[A-Za-z_]\w*)*$/;
 
-// chosen is the topic last selected on this page, if any
+// chosen is the topic last selected on this page, if any, and changes counts what
+// this page changed
 const MUXES = [
-    { id: "force", name: "force_mux", output: "control/force/command/mux", chosen: null },
-    { id: "vel", name: "velocity_mux", output: "control/velocity/command/mux", chosen: null },
-];
+    { id: "force", name: "force_mux", output: "control/force/command/mux" },
+    { id: "vel", name: "velocity_mux", output: "control/velocity/command/mux" },
+].map((mux) => ({ ...mux, chosen: null, others: 0, changes: 0 }));
 
 // The controller that sends on a topic
 const SENDERS = {
@@ -240,7 +254,10 @@ function showMux(mux, topics, current) {
     else if (topics.includes(current)) list.value = current;
     for (const part of ["Select", "Choose", "Add"]) el(id + part).disabled = topics.length === 0;
 
-    if (current && current !== mux.chosen) mux.chosen = null; // Changed by someone else
+    // Changed by someone else. Not at once, because a new choice takes a moment
+    mux.others = current && mux.chosen && current !== mux.chosen ? mux.others + 1 : 0;
+    if (mux.others === 1) current = mux.chosen;
+    else if (mux.others > 1) mux.chosen = null;
     const sender = SENDERS[current];
     const silent = sender && nodeStates[sender] && nodeStates[sender] !== "active";
     el(`${id}Current`).textContent = topics.length === 0 ? "not available"
@@ -254,10 +271,12 @@ for (const mux of MUXES) {
     const { id, name } = mux;
     onClick(`${id}Choose`, `${id}Result`, "Selecting…", async () => {
         const topic = el(`${id}Select`).value;
+        if (!topic) throw new Error("choose a topic first"); // Would stop the multiplexer
         const { success } = await call(
             inVessel(`${name}/select`), "topic_tools_interfaces/srv/MuxSelect", { topic });
         if (!success) throw new Error("the multiplexer did not accept it");
         mux.chosen = topic;
+        mux.changes++;
         return `Selected ${topic}`;
     });
     onClick(`${id}Add`, `${id}Result`, "Adding…", async () => {
@@ -270,6 +289,7 @@ for (const mux of MUXES) {
                 inVessel(`${name}/add`), "topic_tools_interfaces/srv/MuxAdd", { topic });
             if (!success) throw new Error("the multiplexer did not accept it");
             topics.push(topic);
+            mux.changes++;
         }
         showMux(mux, topics, current);
         el(`${id}Select`).value = topic;

@@ -12,14 +12,22 @@ import sys
 import rclpy
 from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import Twist
+from lifecycle_msgs.msg import State, Transition
+from lifecycle_msgs.srv import ChangeState, GetState
 from nav2_msgs.action import NavigateToPose
 from nav_msgs.msg import Odometry
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from topic_tools_interfaces.srv import MuxSelect
 
-POSITION_CONTROL = "control/force/command/position"
-VELOCITY_CONTROL = "control/force/command/velocity"
+POSITION_CONTROL = "position_controller"
+VELOCITY_CONTROL = "velocity_controller"
+
+# The topic on which each controller sends its force
+FORCE_TOPICS = {
+    POSITION_CONTROL: "control/force/command/position",
+    VELOCITY_CONTROL: "control/force/command/velocity",
+}
 
 
 class MissionError(Exception):
@@ -37,7 +45,12 @@ class Mission(Node):
         self.create_subscription(Odometry, "measurement/odom", self._odom_callback, 10)
         self._velocity_pub = self.create_publisher(Twist, "control/velocity/command", 10)
         self._goals = ActionClient(self, NavigateToPose, "navigate_to_pose")
-        self._select = self.create_client(MuxSelect, "controller_selector/select")
+        self._select = self.create_client(MuxSelect, "force_mux/select")
+        self._get_state = {
+            name: self.create_client(GetState, f"{name}/get_state") for name in FORCE_TOPICS}
+        self._change_state = {
+            name: self.create_client(ChangeState, f"{name}/change_state")
+            for name in FORCE_TOPICS}
 
     def run(self) -> None:
         """The mission itself. Positions are in m, angles in rad, times in s."""
@@ -98,8 +111,9 @@ class Mission(Node):
     def start(self) -> None:
         """Wait until the vessel is ready, and then run the mission."""
         self.get_logger().info("Waiting for the vessel")
-        while not (self.position is not None
-                   and self._goals.server_is_ready() and self._select.service_is_ready()):
+        clients = [self._select, *self._get_state.values(), *self._change_state.values()]
+        while not (self.position is not None and self._goals.server_is_ready()
+                   and all(client.service_is_ready() for client in clients)):
             rclpy.spin_once(self, timeout_sec=0.5)
         self.run()
         self.get_logger().info("Mission completed")
@@ -107,14 +121,43 @@ class Mission(Node):
     def hold(self) -> None:
         """Stop, and let the position controller hold the vessel."""
         self._velocity_pub.publish(Twist())
-        future = self._select.call_async(MuxSelect.Request(topic=POSITION_CONTROL))
-        rclpy.spin_until_future_complete(self, future, timeout_sec=5.0)
+        self.limit = math.inf  # The vessel may be outside the allowed area
+        try:
+            # Activating it makes it hold the vessel where it is. If it is active
+            # already, it could still be on its way to the last goal.
+            self._set_active(POSITION_CONTROL, False)
+            self._use(POSITION_CONTROL)
+        except MissionError as error:
+            self.get_logger().error(f"Cannot hold the vessel: {error}")
 
-    def _use(self, topic: str) -> None:
-        """Choose the controller that drives the vessel."""
+    def _use(self, controller: str) -> None:
+        """Let one controller drive the vessel.
+
+        The previous controller stops last, so there always is a force.
+        """
+        self._set_active(controller, True)
+        topic = FORCE_TOPICS[controller]
         request = self._select.call_async(MuxSelect.Request(topic=topic))
-        if not self._result(request, 5.0, "selecting the controller").success:
+        if not self._result(request, 5.0, "selecting the force").success:
             raise MissionError(f"Cannot select {topic}")
+        for other in FORCE_TOPICS:
+            if other != controller:
+                self._set_active(other, False)
+
+    def _set_active(self, controller: str, active: bool) -> None:
+        """Activate or deactivate a controller, which is a lifecycle node."""
+        def state():
+            request = self._get_state[controller].call_async(GetState.Request())
+            return self._result(request, 5.0, f"state of {controller}").current_state.id
+
+        if (state() == State.PRIMARY_STATE_ACTIVE) == active:
+            return
+        request = ChangeState.Request()
+        request.transition.id = (
+            Transition.TRANSITION_ACTIVATE if active else Transition.TRANSITION_DEACTIVATE)
+        future = self._change_state[controller].call_async(request)
+        if not self._result(future, 5.0, f"changing {controller}").success:
+            raise MissionError(f"{controller} refused to change its state")
 
     def _result(self, future, timeout: float, what: str):
         if not self._spin(timeout, future.done):

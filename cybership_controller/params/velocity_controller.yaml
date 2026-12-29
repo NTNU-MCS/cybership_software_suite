@@ -7,7 +7,7 @@ velocity_controller:
   autostart:
     type: bool
     default_value: true
-    description: "Configure and activate the lifecycle node at startup"
+    description: "Activate the lifecycle node at startup. Otherwise it is only configured, and waits inactive"
   vessel:
     length: {type: double, description: "Length of the vessel in the controller's model (m)", validation: {gt<>: [0.0]}}
     beam: {type: double, description: "Width of the vessel in the controller's model (m)", validation: {gt<>: [0.0]}}

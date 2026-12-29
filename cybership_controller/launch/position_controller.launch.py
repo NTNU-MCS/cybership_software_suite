@@ -25,7 +25,7 @@ def generate_launch_description():
     ld.add_action(launch.actions.DeclareLaunchArgument(
         name="autostart",
         default_value="true",
-        description="Activate the controller at startup",
+        description="Activate the controller at startup, or leave it inactive",
     ))
 
     # arguments = list(filter(lambda a: a.name not in ["param_file", "vessel_model"], ARGUMENTS))

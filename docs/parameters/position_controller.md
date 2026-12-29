@@ -54,7 +54,7 @@ Time step of the control loop (s)
 
 ## autostart
 
-Configure and activate the lifecycle node at startup
+Activate the lifecycle node at startup. Otherwise it is only configured, and waits inactive
 
 
 * Type: `bool`
