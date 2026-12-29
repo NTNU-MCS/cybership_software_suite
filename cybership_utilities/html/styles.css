@@ -152,6 +152,51 @@ button:active {
     transform: translateY(1px);
 }
 
+button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.controllers {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.6rem 0;
+}
+
+.controllers th {
+    text-align: left;
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+
+.controllers th,
+.controllers td {
+    padding: 0.5rem 0.6rem;
+    border-bottom: 1px solid #d7e6f8;
+}
+
+.controllers td:first-child,
+.controllers td:nth-child(3) {
+    font-weight: 600;
+}
+
+.controllers td:last-child {
+    text-align: right;
+}
+
+.controllers button {
+    min-width: 5rem;
+}
+
+.controllers .topic-note {
+    font-weight: 400;
+}
+
+.controllers .in-use {
+    background: #e4f7ec;
+}
+
+.btn-danger,
 #thrDeactivate,
 #allocDeactivate {
     background: linear-gradient(180deg, #e36f65, var(--danger));

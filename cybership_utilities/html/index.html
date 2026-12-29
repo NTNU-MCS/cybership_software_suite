@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8" />
 <title>ROS 2 Web Interface</title>
+<link rel="icon" href="data:," />
 <link rel="stylesheet" href="styles.css" />
 
 <div class="app">
@@ -13,14 +14,33 @@
         <button id="connect">Connect</button>
         <span id="status" class="muted">disconnected</span>
     </div>
-    <div class="muted">Connects to <code>web_interface_server.py</code> to call ROS 2 services from your browser.</div>
+    <div class="muted">Connects to ROS 2 through <code>rosbridge</code>, and again when the connection is lost.</div>
 </div>
 
 <fieldset class="panel-card">
-    <legend>Namespace</legend>
-    <div class="muted">All service calls are made under this namespace (e.g. <code>/voyager</code>, <code>/enterprise</code>, <code>/drillship</code>).</div>
+    <legend>Vessel</legend>
+    <div class="muted">Namespace of the vessel. The list has those with odometry.</div>
     <input id="ns" list="nsList" placeholder="/voyager" style="width: 24rem" />
     <datalist id="nsList"></datalist>
+</fieldset>
+
+<fieldset class="panel-card">
+    <legend>Controllers</legend>
+    <div class="muted">One of these drives the vessel. <b>Use</b> activates the controller, switches to its force and deactivates the others.</div>
+    <table class="controllers">
+        <thead><tr><th>Controller</th><th>State</th><th></th><th></th></tr></thead>
+        <tbody id="controllers"></tbody>
+    </table>
+    <div id="controllerMessage" class="muted"></div>
+    <div id="controllerResult" class="muted"></div>
+    <div class="row">
+        <label for="velSelect">Velocity command</label>
+        <select id="velSelect"></select>
+        <button id="velChoose">Select</button>
+        <button id="velList" class="btn-secondary">Refresh</button>
+        <span id="velResult" class="muted"></span>
+    </div>
+    <div class="muted topic-note">Where velocity control gets its command from.</div>
 </fieldset>
 
 <fieldset class="panel-card">
@@ -38,16 +58,14 @@
         </section>
         <section id="allocPanel" class="panel-card panel-card--soft panel-unknown">
             <div class="mini-title">Thrust Allocation (Lifecycle)</div>
-            <div class="muted">Start/stop the thrust allocation node using ROS 2 lifecycle transitions (configure/activate/deactivate).</div>
+            <div class="muted">While it is inactive, no controller can move the vessel.</div>
             <div class="row">
                 <label>Node</label>
                 <input id="allocNode" placeholder="thrust_allocation_node" value="thrust_allocation_node" style="width: 24rem" />
-                <span id="allocStateText" class="muted"></span>
                 <span id="allocStateBadge" class="lifecycle-state lifecycle-state-unknown">unknown</span>
             </div>
             <div class="row">
                 <div class="alloc-actions">
-                    <button id="allocState">Get state</button>
                     <button id="allocActivate">Activate</button>
                     <button id="allocDeactivate">Deactivate</button>
                 </div>
@@ -99,9 +117,6 @@
                         <div class="covariance-indicator" id="covarianceIndicatorY"></div>
                         <span id="covarianceValueY" class="muted">-</span>
                     </div>
-                    <div class="row row--compact">
-                        <button id="covarianceRefresh">Refresh</button>
-                    </div>
                     <div class="muted topic-note">Monitors <code>&lt;ns&gt;/measurement/odom</code> (pose.covariance)</div>
                 </section>
 
@@ -120,7 +135,7 @@
                         <button id="setPose">Set Pose</button>
                         <span id="poseResult" class="muted"></span>
                     </div>
-                    <div class="muted topic-note">Calls <code>&lt;ns&gt;/set_pose</code> service</div>
+                    <div class="muted topic-note">Moves the estimate of the EKF. Motion capture moves it back when it is running. Calls <code>&lt;ns&gt;/set_pose</code>, not available in simulation</div>
                 </section>
 
                 <section class="localization-section" style="margin-top: 1rem; border-top: 1px solid #d7e6f8; padding-top: 0.75rem;">
@@ -148,47 +163,13 @@
         </div>
     </fieldset>
 </div>
-    <fieldset class="panel-card panel-stack">
-        <legend>Multiplexers</legend>
-        <div class="muted">Manage force and velocity command topic selection from one compact panel.</div>
-            <div class="panel-row">
-                <section class="panel-card panel-card--soft">
-                <div class="mini-title">Force Mux</div>
-                <div class="muted">Selects which force command source drives <code>control/force/command</code> via <code>topic_tools/mux</code>.</div>
-                <div class="row">
-                    <button id="forceList">List topics</button>
-                    <span id="forceCount" class="muted"></span>
-                </div>
-                <div class="row">
-                    <label>Topic</label>
-                    <select id="forceSelect"></select>
-                    <button id="forceChoose">Select</button>
-                    <span id="forceResult" class="muted"></span>
-                </div>
-            </section>
-
-            <section class="panel-card panel-card--soft">
-                <div class="mini-title">Velocity Mux</div>
-                <div class="muted">Selects which velocity command source drives the velocity controller (when a velocity mux is present).</div>
-                <div class="row">
-                    <button id="velList">List topics</button>
-                    <span id="velCount" class="muted"></span>
-                </div>
-                <div class="row">
-                    <label>Topic</label>
-                    <select id="velSelect"></select>
-                    <button id="velChoose">Select</button>
-                    <span id="velResult" class="muted"></span>
-                </div>
-            </section>
-        </div>
-    </fieldset>
 
 <fieldset class="panel-card panel-stack">
     <legend>Guidance System</legend>
 
     <section class="panel-card panel-card--soft">
         <div class="mini-title">Straight Line Guidance</div>
+        <div class="muted">Set the line, and then choose <b>Use</b> for straight-line guidance under Controllers.</div>
         <div class="guidance-grid">
 
             <!-- Waypoints -->
@@ -313,7 +294,7 @@
 </fieldset>
 
 <pre id="log"></pre>
-<div class="muted">Log shows responses/errors from the WebSocket bridge.</div>
+<div class="muted">Log</div>
 </div>
 
 <script type="module" src="app.js"></script>

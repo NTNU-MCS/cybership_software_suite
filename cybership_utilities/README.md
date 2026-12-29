@@ -22,12 +22,22 @@ from cybership_utilities import launch
 
 Then use `sanitize_hostname_for_ros2` or `anon` in your launch configurations, and include `COMMON_ARGUMENTS` to standardize launch argument handling.
 
-### Force Mux GUI
+## Dashboard
 
-The script `nodes/force_mux_gui.py` provides a small PyQt GUI to inspect and switch the `topic_tools` force mux source for a selected vehicle namespace.
+```bash
+ros2 launch cybership_utilities ui.launch.py
+```
 
-- Lists available input topics via `MuxList`
-- Switches active topic via `MuxSelect`
-- Namespace can be typed (e.g., `/enterprise`) or set with `VEHICLE_NS` env var.
+Open `http://<computer>:8001`. The page connects to ROS 2 through
+[rosbridge](https://github.com/RobotWebTools/rosbridge_suite) on port 9090, which the launch file
+starts too. It lists the vessels that have odometry, shows which controller drives the vessel and
+the state of each, and switches between them through the `controller_selector` of
+`cybership_controller`.
 
-Run it with your preferred Python, ensuring your ROS 2 environment is sourced so service types are discoverable.
+| File | Contents |
+|---|---|
+| `html/app.js` | The page |
+| `html/ros.js` | Services, topics, actions, lifecycle nodes and parameters over rosbridge |
+| `html/vendor/` | The `roslib` library, so the page works without internet |
+
+Anyone who can reach port 9090 can send any ROS message, so only use it on the lab network.

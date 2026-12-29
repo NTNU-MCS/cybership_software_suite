@@ -19,9 +19,4 @@ install(
     share/${PROJECT_NAME}
 )
 
-install(PROGRAMS
-  nodes/web_interface_server.py
-  DESTINATION lib/${PROJECT_NAME}
-)
-
 ament_package()
