@@ -31,16 +31,48 @@
       service_name: thruster/disable
       buttons: [1]
 
-    joy_force_mux:
+    # Lifecycle transitions: 3 activates and 4 deactivates
+
+    # Button 2: steer with the joystick
+    teleop_force:
       type: service
       interface_type: topic_tools_interfaces/srv/MuxSelect
       service_name: force_mux/select
       buttons: [2]
-      request: {"topic": "control/force/command/teleop"}
+      service_request: {"topic": "control/force/command/teleop"}
 
-    position_force_mux:
+    teleop_position_off:
+      type: service
+      interface_type: lifecycle_msgs/srv/ChangeState
+      service_name: position_controller/change_state
+      buttons: [2]
+      service_request: {"transition": {"id": 4}}
+
+    teleop_velocity_off:
+      type: service
+      interface_type: lifecycle_msgs/srv/ChangeState
+      service_name: velocity_controller/change_state
+      buttons: [2]
+      service_request: {"transition": {"id": 4}}
+
+    # Button 3: position control, which holds the vessel where it is when activated
+    position_on:
+      type: service
+      interface_type: lifecycle_msgs/srv/ChangeState
+      service_name: position_controller/change_state
+      buttons: [3]
+      service_request: {"transition": {"id": 3}}
+
+    position_force:
       type: service
       interface_type: topic_tools_interfaces/srv/MuxSelect
       service_name: force_mux/select
       buttons: [3]
-      request: {"topic": "control/force/command/position"}
+      service_request: {"topic": "control/force/command/position"}
+
+    position_velocity_off:
+      type: service
+      interface_type: lifecycle_msgs/srv/ChangeState
+      service_name: velocity_controller/change_state
+      buttons: [3]
+      service_request: {"transition": {"id": 4}}
