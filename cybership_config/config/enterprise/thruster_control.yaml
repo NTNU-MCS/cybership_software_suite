@@ -29,7 +29,7 @@
           inverted: true
         rpm:
           topic: /enterprise/hardware/servo/vsp_2/scaled
-          cmd: 0.0
+          cmd: 0.4
 
       tunnel:
         type: fixed
