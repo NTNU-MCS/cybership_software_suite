@@ -37,7 +37,7 @@ class Mission(Node):
         self.create_subscription(Odometry, "measurement/odom", self._odom_callback, 10)
         self._velocity_pub = self.create_publisher(Twist, "control/velocity/command", 10)
         self._goals = ActionClient(self, NavigateToPose, "navigate_to_pose")
-        self._select = self.create_client(MuxSelect, "force_mux/select")
+        self._select = self.create_client(MuxSelect, "controller_selector/select")
 
     def run(self) -> None:
         """The mission itself. Positions are in m, angles in rad, times in s."""

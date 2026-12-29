@@ -24,6 +24,7 @@
   <exec_depend>cybership_config</exec_depend>
   <exec_depend>cybership_utilities</exec_depend>
   <exec_depend>topic_tools</exec_depend>
+  <exec_depend>topic_tools_interfaces</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-scipy</exec_depend>
 

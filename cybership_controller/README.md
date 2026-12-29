@@ -17,14 +17,25 @@ The output topics are those set by the launch files. The `force_mux` node
 selects which force command reaches the thrust allocation, and `velocity_mux`
 does the same for velocity commands.
 
-Position and velocity control and thrust allocation are lifecycle nodes, active
-from the start. An inactive controller does not listen or compute, so it uses no
-CPU. When activated, it starts from a clean state:
+Position and velocity control and thrust allocation are lifecycle nodes. An
+inactive controller does not listen or compute, so it uses no CPU. When
+activated, it starts from a clean state.
+
+## Choosing a controller
+
+With `dp.launch.py`, `controller_selector_node.py` keeps one controller active,
+position control at startup. Choose another one by the topic of its force:
 
 ```bash
-ros2 lifecycle get /voyager/velocity_controller
-ros2 lifecycle set /voyager/velocity_controller deactivate
+ros2 service call /voyager/controller_selector/select topic_tools_interfaces/srv/MuxSelect "{topic: control/force/command/velocity}"
+ros2 topic echo --once /voyager/controller_selector/selected
 ```
+
+It activates the new controller, switches `force_mux` when the controller gives
+a force, and then deactivates the old one. If something fails, the old one stays.
+Do not call `force_mux/select` directly: the controller may be inactive.
+
+A controller launched on its own is active from the start.
 
 ## Controllers
 
@@ -64,6 +75,7 @@ Each node's parameters are defined in `params/`, which also generates the code
 that reads and checks them. A node refuses to start when a required parameter is
 missing or a value is not allowed. They are described in:
 
+- [controller_selector](../docs/parameters/controller_selector.md)
 - [position_controller](../docs/parameters/position_controller.md)
 - [velocity_controller](../docs/parameters/velocity_controller.md)
 - [thrust_allocation](../docs/parameters/thrust_allocation.md)

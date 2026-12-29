@@ -76,9 +76,12 @@ class ROS2Bridge(Node):
             ns_prefix = namespace.rstrip("/")
             service_base = f"{ns_prefix}/{mux_name}" if namespace else f"/{mux_name}"
 
+            # Selecting a force also activates the controller that computes it
+            select = (f"{ns_prefix}/controller_selector" if mux_name == "force_mux"
+                      else service_base)
             self._service_clients[key] = {
                 "list": self.create_client(MuxList, f"{service_base}/list"),
-                "select": self.create_client(MuxSelect, f"{service_base}/select"),
+                "select": self.create_client(MuxSelect, f"{select}/select"),
             }
             logger.info(f"Created clients for {service_base}")
 
@@ -383,7 +386,7 @@ class ROS2Bridge(Node):
         resp = future.result()
         return {
             "prev_topic": resp.prev_topic if resp else "",
-            "success": True
+            "success": bool(resp and resp.success)
         }
 
     async def call_empty_service(self, service_name: str) -> bool:

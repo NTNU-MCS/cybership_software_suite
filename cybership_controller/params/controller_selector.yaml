@@ -1,0 +1,18 @@
+controller_selector:
+  controllers:
+    type: string_array
+    default_value: ["position_controller", "velocity_controller"]
+    description: "Names of the controllers to manage, which are lifecycle nodes"
+    read_only: true
+    validation: {not_empty<>: []}
+  topics:
+    type: string_array
+    default_value: ["control/force/command/position", "control/force/command/velocity"]
+    description: "Topic on which each controller publishes its force, in the order of controllers"
+    read_only: true
+    validation: {not_empty<>: []}
+  initial:
+    type: string
+    default_value: "control/force/command/position"
+    description: "Topic selected at startup"
+    read_only: true

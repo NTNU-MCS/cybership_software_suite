@@ -41,6 +41,7 @@ def generate_launch_description():
         launch_arguments=[
             ("vessel_name", launch.substitutions.LaunchConfiguration("vessel_name")),
             ("vessel_model", launch.substitutions.LaunchConfiguration("vessel_model")),
+            ("autostart", "false"),  # Left to the controller selector
         ],
     )
 
@@ -57,21 +58,26 @@ def generate_launch_description():
         launch_arguments=[
             ("vessel_name", launch.substitutions.LaunchConfiguration("vessel_name")),
             ("vessel_model", launch.substitutions.LaunchConfiguration("vessel_model")),
+            ("autostart", "false"),  # Left to the controller selector
         ],
     )
 
-    # Add service call to switch force multiplexer to velocity controller output
-    # This will switch the force_mux to use control/force/command/velocity
-    service_call_switch_mux = launch.actions.ExecuteProcess(
-        cmd=[
-            'ros2', 'service', 'call',
-            [launch.substitutions.LaunchConfiguration("vessel_name"), '/force_mux/select'],
-            'topic_tools_interfaces/srv/MuxSelect',
-            '{topic: "control/force/command/position"}'
+    # Activates one controller at a time, position control at startup
+    include_controller_selector = launch.actions.IncludeLaunchDescription(
+        launch.launch_description_sources.PythonLaunchDescriptionSource(
+            launch.substitutions.PathJoinSubstitution(
+                [
+                    launch_ros.substitutions.FindPackageShare("cybership_controller"),
+                    "launch",
+                    "controller_selector.launch.py",
+                ]
+            )
+        ),
+        launch_arguments=[
+            ("vessel_name", launch.substitutions.LaunchConfiguration("vessel_name")),
+            ("vessel_model", launch.substitutions.LaunchConfiguration("vessel_model")),
         ],
-        output='screen',
     )
-    ld.add_action(service_call_switch_mux)
 
     # Give each include its own scope. The controller launch files declare the
     # same "param" argument, and without a scope the first default is reused by
@@ -80,6 +86,7 @@ def generate_launch_description():
         include_force_controller,
         include_velocity_controller,
         include_position_controller,
+        include_controller_selector,
     ):
         ld.add_action(launch.actions.GroupAction([include], scoped=True))
 

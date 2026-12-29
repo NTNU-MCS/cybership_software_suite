@@ -2,6 +2,7 @@ import launch
 import launch.actions
 import launch.substitutions
 import launch_ros.actions
+import launch_ros.parameter_descriptions
 from cybership_utilities.launch import anon
 from cybership_utilities.launch import COMMON_ARGUMENTS as ARGUMENTS
 
@@ -21,6 +22,11 @@ def generate_launch_description():
         ),
     )
     ld.add_action(arg_param_file)
+    ld.add_action(launch.actions.DeclareLaunchArgument(
+        name="autostart",
+        default_value="true",
+        description="Activate the controller at startup",
+    ))
     # arguments = list(filter(lambda a: a.name not in ["param_file", "vessel_model"], ARGUMENTS))
     for arg in ARGUMENTS:
         ld.add_action(arg)
@@ -32,6 +38,8 @@ def generate_launch_description():
         name=f"velocity_controller",
         parameters=[
             launch.substitutions.LaunchConfiguration("param"),
+            {"autostart": launch_ros.parameter_descriptions.ParameterValue(
+                launch.substitutions.LaunchConfiguration("autostart"), value_type=bool)},
         ],
         remappings=[
             (
